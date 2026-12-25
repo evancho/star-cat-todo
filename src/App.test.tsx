@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "./App";
-import { defaultState, oneMonthBefore, todayStr } from "./logic";
+import { daysBefore, defaultState, todayStr } from "./logic";
 import { STORAGE_KEY } from "./types";
 import type { Task } from "./types";
 
@@ -56,9 +56,12 @@ describe("App 煙霧測試", () => {
     fireEvent.click(screen.getByRole("button", { name: /完成「買鮮奶」/ }));
     expect(screen.getByText(/完成任務！ \+15/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "太棒了！" }));
-    expect(screen.queryByText("買鮮奶")).not.toBeInTheDocument();
+    const title = screen.getByText("買鮮奶");
+    expect(title.className).toMatch(/line-through/);
+    expect(screen.getByRole("button", { name: /取消完成「買鮮奶」/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "已完成" }));
     expect(screen.getByRole("button", { name: /取消完成「買鮮奶」/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "編輯任務「買鮮奶」" })).toHaveTextContent("生活");
   });
 
   it("取消完成：扣回積分", () => {
@@ -175,39 +178,78 @@ describe("App 煙霧測試", () => {
     expect(options).not.toContain("已完成");
   });
 
-  it("完成超過一個月的項目可以一次刪除", () => {
+  it("超過 30 天的一次性任務可批次刪除，且不扣積分", () => {
     const today = todayStr();
-    const cutoff = new Date(`${oneMonthBefore(today)}T12:00:00`);
-    cutoff.setDate(cutoff.getDate() - 1);
+    const oldDay = daysBefore(today, 31);
     const s = defaultState();
+    s.points = 40;
+    s.level = 2;
+    s.levelExp = 10;
+    s.streakCurrent = 3;
+    s.stats = { totalCompleted: 4, totalPointsEarned: 40 };
+    s.achievements = ["first_task"];
     s.tasks = [
       {
         ...makeSeedTask("舊任務"),
         done: true,
-        completedAt: cutoff.toISOString(),
+        completedAt: `${oldDay}T12:00:00`,
         awardedPoints: 15,
       },
       {
         ...makeSeedTask("新完成"),
         done: true,
-        completedAt: new Date().toISOString(),
+        completedAt: `${today}T12:00:00`,
+        awardedPoints: 15,
+      },
+      {
+        ...makeSeedTask("每日舊任務"),
+        repeat: "daily",
+        cycleKey: today,
+        done: true,
+        completedAt: `${oldDay}T12:00:00`,
+        awardedPoints: 15,
+      },
+      {
+        ...makeSeedTask("沒有日期"),
+        done: true,
+        completedAt: null,
         awardedPoints: 15,
       },
     ];
     localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
     render(<App />);
     fireEvent.click(screen.getByRole("tab", { name: "已完成" }));
-    expect(screen.getByText("舊任務")).toBeInTheDocument();
-    expect(screen.getByText("新完成")).toBeInTheDocument();
-    fireEvent.click(document.getElementById("done-older-than-month") as HTMLInputElement);
-    expect(screen.getByText("舊任務")).toBeInTheDocument();
-    expect(screen.queryByText("新完成")).not.toBeInTheDocument();
+    const titles = screen.getAllByRole("button", { name: /編輯任務/ }).map((button) => button.textContent);
+    expect(titles[0]).toContain("新完成");
+    expect(screen.getByText(today.replaceAll("-", "/"))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "清理" }));
+    fireEvent.click(screen.getByRole("button", { name: "勾選超過一個月（30 天）" }));
     expect(screen.getByRole("checkbox", { name: "選取「舊任務」" })).toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: /刪除已選/ }));
+    expect(screen.getByRole("checkbox", { name: "選取「新完成」" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "選取「沒有日期」" })).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "選取「每日舊任務」" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "選取「新完成」" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "選取「新完成」" }));
+    fireEvent.click(screen.getByRole("button", { name: "刪除已選（1 筆）" }));
     fireEvent.click(screen.getByRole("button", { name: "刪除" }));
     expect(screen.queryByText("舊任務")).not.toBeInTheDocument();
-    fireEvent.click(document.getElementById("done-older-than-month") as HTMLInputElement);
     expect(screen.getByText("新完成")).toBeInTheDocument();
+    expect(screen.getByText("每日舊任務")).toBeInTheDocument();
+    expect(screen.getByText("沒有日期")).toBeInTheDocument();
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as {
+      points: number;
+      level: number;
+      levelExp: number;
+      streakCurrent: number;
+      achievements: string[];
+      stats: { totalCompleted: number };
+    };
+    expect(saved.points).toBe(40);
+    expect(saved.level).toBe(2);
+    expect(saved.levelExp).toBe(10);
+    expect(saved.streakCurrent).toBe(3);
+    expect(saved.achievements).toEqual(["first_task"]);
+    expect(saved.stats.totalCompleted).toBe(4);
   });
 
   it("新增分類後，任務頁膠囊列看得到新分類", () => {

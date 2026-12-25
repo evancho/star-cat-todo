@@ -202,25 +202,76 @@ function localDateOf(iso: string): string | null {
   return todayStr(date);
 }
 
-/** today 往前推一個月的同一天；月底會收到該月最後一天 */
-export function oneMonthBefore(today: string): string {
-  const [year, month, day] = today.split("-").map(Number);
-  const cursor = new Date(year, month - 2, 1);
-  const lastDay = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
-  cursor.setDate(Math.min(day, lastDay));
+/** today 往前推指定天數的本地日期 */
+export function daysBefore(today: string, days: number): string {
+  const cursor = new Date(`${today}T12:00:00`);
+  cursor.setDate(cursor.getDate() - days);
   return todayStr(cursor);
 }
 
-/** 完成日早於一個月前的同一天，才算超過一個月 */
-export function isCompletedOverOneMonth(
+/**
+ * 一次性任務的完成日距離今天超過 30 天。
+ * 缺少完成時間、日期無效、或每日／每週任務，都不自動算進去。
+ */
+export function isCompletedOver30Days(
   task: Task,
   today: string,
   weekKey: string,
 ): boolean {
+  if (task.repeat !== "none") return false;
   if (!isTaskDone(task, today, weekKey) || !task.completedAt) return false;
   const completedDay = localDateOf(task.completedAt);
   if (!completedDay) return false;
-  return completedDay < oneMonthBefore(today);
+  return completedDay < daysBefore(today, 30);
+}
+
+/** 完成日期顯示成 YYYY/MM/DD；沒有有效時間就回 null */
+export function formatCompletedDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const day = localDateOf(iso);
+  return day ? day.replaceAll("-", "/") : null;
+}
+
+/** 已完成清單：有完成時間的由新到舊，沒有時間的排在最後 */
+export function sortCompletedNewest(tasks: Task[]): Task[] {
+  return [...tasks].sort((a, b) => {
+    const aTime = a.completedAt ? Date.parse(a.completedAt) : Number.NaN;
+    const bTime = b.completedAt ? Date.parse(b.completedAt) : Number.NaN;
+    const aOk = Number.isFinite(aTime);
+    const bOk = Number.isFinite(bTime);
+    if (!aOk && !bOk) return 0;
+    if (!aOk) return 1;
+    if (!bOk) return -1;
+    return bTime - aTime;
+  });
+}
+
+/** 未完成維持原相對順序在上，已完成維持原相對順序在下 */
+export function openThenDone(tasks: Task[], today: string, weekKey: string): Task[] {
+  const open: Task[] = [];
+  const done: Task[] = [];
+  for (const task of tasks) {
+    if (isTaskDone(task, today, weekKey)) done.push(task);
+    else open.push(task);
+  }
+  return [...open, ...done];
+}
+
+/** 拖曳後仍把已完成留在未完成下面 */
+export function keepDoneBelow(ids: string[], doneIds: ReadonlySet<string>): string[] {
+  return [...ids.filter((id) => !doneIds.has(id)), ...ids.filter((id) => doneIds.has(id))];
+}
+
+/** 新任務插在已完成區前面 */
+export function insertTaskBeforeDone(
+  tasks: Task[],
+  task: Task,
+  today: string,
+  weekKey: string,
+): Task[] {
+  const firstDone = tasks.findIndex((item) => isTaskDone(item, today, weekKey));
+  if (firstDone < 0) return [...tasks, task];
+  return [...tasks.slice(0, firstDone), task, ...tasks.slice(firstDone)];
 }
 
 export function defaultState(): AppState {

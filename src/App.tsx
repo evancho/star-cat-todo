@@ -6,6 +6,7 @@ import {
   cycleKeyForTask,
   defaultState,
   expToNext,
+  insertTaskBeforeDone,
   isTaskDone,
   isoWeekKey,
   moveTaskBeforeDone,
@@ -180,7 +181,7 @@ export default function App() {
         awardedExp: 0,
         completedAt: null,
       };
-      setState({ ...state, tasks: [...state.tasks, task] });
+      setState({ ...state, tasks: insertTaskBeforeDone(state.tasks, task, today, weekKey) });
       showToast("已加入任務清單");
     }
     setTaskForm({ open: false, task: null });

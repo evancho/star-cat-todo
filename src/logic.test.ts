@@ -8,15 +8,19 @@ import {
   effectiveStreak,
   ensureBuiltinCategories,
   expToNext,
-  isCompletedOverOneMonth,
+  daysBefore,
+  formatCompletedDate,
+  isCompletedOver30Days,
   isTaskDone,
   isoWeekKey,
+  keepDoneBelow,
   levelNeed,
   moveId,
   moveTaskToEnd,
   newlyEarnedAchievements,
-  oneMonthBefore,
+  openThenDone,
   reorderSubset,
+  sortCompletedNewest,
   streakAfterCompletion,
   validateBackupText,
   yesterdayOf,
@@ -200,9 +204,9 @@ describe("完成項目整理", () => {
     ]);
   });
 
-  it("完成日早於一個月前才算超過一個月", () => {
+  it("完成日距離今天超過 30 天才算超過一個月", () => {
     const today = "2026-12-26";
-    expect(oneMonthBefore(today)).toBe("2026-11-26");
+    expect(daysBefore(today, 30)).toBe("2026-11-26");
     const old = makeTask({
       done: true,
       completedAt: "2026-11-25T12:00:00.000Z",
@@ -211,8 +215,44 @@ describe("完成項目整理", () => {
       done: true,
       completedAt: "2026-11-26T12:00:00.000Z",
     });
-    expect(isCompletedOverOneMonth(old, today, "2026-W52")).toBe(true);
-    expect(isCompletedOverOneMonth(boundary, today, "2026-W52")).toBe(false);
+    const missing = makeTask({ done: true, completedAt: null });
+    const daily = makeTask({
+      done: true,
+      repeat: "daily",
+      cycleKey: today,
+      completedAt: "2026-11-01T12:00:00.000Z",
+    });
+    expect(isCompletedOver30Days(old, today, "2026-W52")).toBe(true);
+    expect(isCompletedOver30Days(boundary, today, "2026-W52")).toBe(false);
+    expect(isCompletedOver30Days(missing, today, "2026-W52")).toBe(false);
+    expect(isCompletedOver30Days(daily, today, "2026-W52")).toBe(false);
+  });
+
+  it("未完成排在已完成上面，已完成分頁依完成時間由新到舊", () => {
+    const today = "2026-12-26";
+    const tasks = [
+      makeTask({ id: "done-old", done: true, completedAt: "2026-12-01T12:00:00.000Z" }),
+      makeTask({ id: "open", done: false }),
+      makeTask({ id: "done-new", done: true, completedAt: "2026-12-20T12:00:00.000Z" }),
+      makeTask({ id: "done-missing", done: true, completedAt: null }),
+    ];
+    expect(openThenDone(tasks, today, "2026-W52").map((task) => task.id)).toEqual([
+      "open",
+      "done-old",
+      "done-new",
+      "done-missing",
+    ]);
+    expect(sortCompletedNewest(tasks.filter((task) => task.done)).map((task) => task.id)).toEqual([
+      "done-new",
+      "done-old",
+      "done-missing",
+    ]);
+    expect(keepDoneBelow(["done-new", "open", "done-old"], new Set(["done-new", "done-old"]))).toEqual([
+      "open",
+      "done-new",
+      "done-old",
+    ]);
+    expect(formatCompletedDate("2026-12-20T12:00:00.000Z")).toBe("2026/12/20");
   });
 });
 
