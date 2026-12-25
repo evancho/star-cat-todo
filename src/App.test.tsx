@@ -161,6 +161,8 @@ describe("App 煙霧測試", () => {
     expect(screen.getByText("300 ★ 可任選解鎖一隻")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "解鎖糰子三花貓，需要 300 積分" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "解鎖麻糬布偶貓，需要 300 積分" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "解鎖燕尾賓士貓，需要 300 積分" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "解鎖雪板白貓，需要 300 積分" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "解鎖糰子三花貓，需要 300 積分" }));
     fireEvent.click(screen.getByRole("button", { name: "解鎖" }));
     expect(screen.getByRole("button", { name: "糰子三花貓（使用中的主題）" })).toBeInTheDocument();
