@@ -47,6 +47,7 @@ export default function App() {
     open: false,
     task: null,
   });
+  const [newTaskFormSeq, setNewTaskFormSeq] = useState(0);
   const [categoryForm, setCategoryForm] = useState<{ open: boolean; category: Category | null }>({
     open: false,
     category: null,
@@ -395,7 +396,10 @@ export default function App() {
               filter={filter}
               onFilter={setFilter}
               onAddCategory={() => setCategoryForm({ open: true, category: null })}
-              onAddTask={() => setTaskForm({ open: true, task: null })}
+              onAddTask={() => {
+                setNewTaskFormSeq((n) => n + 1);
+                setTaskForm({ open: true, task: null });
+              }}
               onEditTask={(t) => setTaskForm({ open: true, task: t })}
               onToggleTask={handleToggleTask}
             />
@@ -439,7 +443,7 @@ export default function App() {
 
       <CelebrationModal data={celebration} onClose={() => setCelebration(null)} />
       <TaskFormSheet
-        key={taskForm.task?.id ?? "new"}
+        key={taskForm.task?.id ?? `new-${newTaskFormSeq}`}
         open={taskForm.open}
         task={taskForm.task}
         categories={state.categories}
