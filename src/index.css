@@ -4,6 +4,21 @@ html,
 body,
 #root {
   height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* 釘在視窗四邊，避免 dvh 失效時整頁高度跟著內容縮短、底欄浮到中間 */
+.app-shell {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: min(100%, 430px);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
 
@@ -31,5 +46,6 @@ dialog::backdrop {
 }
 
 dialog:modal {
+  margin: auto;
   overscroll-behavior: contain;
 }

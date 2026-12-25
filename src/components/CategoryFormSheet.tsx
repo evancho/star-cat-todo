@@ -11,6 +11,8 @@ interface Props {
   open: boolean;
   /** null = 新增；否則為編輯 */
   category: Category | null;
+  /** 每次打開新增表單都換新值，用來清掉上次輸入 */
+  resetKey: string;
   onClose: () => void;
   onSave: (data: CategoryFormData) => void;
 }
@@ -26,9 +28,16 @@ const SWATCHES = [
   "#B8A9D9",
 ];
 
-export default function CategoryFormSheet({ open, category, onClose, onSave }: Props) {
+export default function CategoryFormSheet({ open, category, resetKey, onClose, onSave }: Props) {
   const [name, setName] = useState(category?.name ?? "");
   const [color, setColor] = useState(category?.color ?? SWATCHES[0]);
+  const [appliedKey, setAppliedKey] = useState(resetKey);
+
+  if (resetKey !== appliedKey) {
+    setAppliedKey(resetKey);
+    setName(category?.name ?? "");
+    setColor(category?.color ?? SWATCHES[0]);
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();

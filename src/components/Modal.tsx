@@ -10,7 +10,7 @@ interface ModalProps {
 }
 
 /**
- * 原生 <dialog> 封装（Modern Web Guidance：dialog 指南）。
+ * 原生 <dialog>（Modern Web Guidance：dialog 指南）。
  * 不額外加 role="dialog"/aria-modal/_focus trap；Esc 與返回手勢由瀏覽器處理，
  * cancel 事件轉呼叫 onClose，保持由父層控制開關。
  */
@@ -22,6 +22,9 @@ export default function Modal({ open, onClose, labelledBy, children, className =
     if (!d) return;
     if (open && !d.open) d.showModal();
     else if (!open && d.open) d.close();
+    return () => {
+      if (d.open) d.close();
+    };
   }, [open]);
 
   return (
@@ -32,7 +35,7 @@ export default function Modal({ open, onClose, labelledBy, children, className =
         e.preventDefault();
         onClose();
       }}
-      className={`w-[calc(100%-2rem)] max-w-[400px] rounded-3xl border-none bg-white p-0 text-[var(--text)] shadow-2xl ${className}`}
+      className={`m-auto max-h-[min(90dvh,720px)] w-[calc(100%-2rem)] max-w-[400px] overflow-y-auto rounded-3xl border-none bg-white p-0 text-[var(--text)] shadow-2xl ${className}`}
     >
       {children}
     </dialog>

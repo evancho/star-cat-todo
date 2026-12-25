@@ -11,13 +11,22 @@ interface Props {
   open: boolean;
   /** null = 新增；否則為編輯 */
   reward: Reward | null;
+  /** 每次打開新增表單都換新值，用來清掉上次輸入 */
+  resetKey: string;
   onClose: () => void;
   onSave: (data: RewardFormData) => void;
 }
 
-export default function RewardFormSheet({ open, reward, onClose, onSave }: Props) {
+export default function RewardFormSheet({ open, reward, resetKey, onClose, onSave }: Props) {
   const [name, setName] = useState(reward?.name ?? "");
   const [points, setPoints] = useState(reward?.points ?? 100);
+  const [appliedKey, setAppliedKey] = useState(resetKey);
+
+  if (resetKey !== appliedKey) {
+    setAppliedKey(resetKey);
+    setName(reward?.name ?? "");
+    setPoints(reward?.points ?? 100);
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();

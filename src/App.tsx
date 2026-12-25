@@ -52,10 +52,12 @@ export default function App() {
     open: false,
     category: null,
   });
+  const [categoryFormSeq, setCategoryFormSeq] = useState(0);
   const [rewardForm, setRewardForm] = useState<{ open: boolean; reward: Reward | null }>({
     open: false,
     reward: null,
   });
+  const [rewardFormSeq, setRewardFormSeq] = useState(0);
   const [confirmState, setConfirmState] = useState<ConfirmState>(CLOSED_CONFIRM);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -67,11 +69,14 @@ export default function App() {
 
   useEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0;
-  }, [tab]);
+  }, [tab, filter]);
 
   const theme = themeById(state.currentCat);
   const today = todayStr();
   const weekKey = isoWeekKey();
+  const modalOpen =
+    taskForm.open || categoryForm.open || rewardForm.open || confirmState.open || celebration !== null;
+  const newTaskCategoryId = filter ?? state.categories[0]?.id ?? "other";
 
   function showToast(msg: string) {
     setToast(msg);
@@ -380,11 +385,14 @@ export default function App() {
       style={{ "--bg": theme.bg, "--primary": theme.primary, "--text": theme.text } as CSSProperties}
       className="min-h-dvh bg-[var(--bg)] text-[var(--text)] transition-colors"
     >
-      <div className="relative mx-auto flex h-dvh w-full max-w-[430px] flex-col">
+      <div className="app-shell">
         <main
           ref={mainRef}
-          className="relative min-h-0 flex-1 overflow-y-auto px-4 pb-24"
-          style={{ paddingTop: "max(1.25rem, env(safe-area-inset-top))" }}
+          className="relative min-h-0 flex-1 overflow-y-auto px-4"
+          style={{
+            paddingTop: "max(1.25rem, env(safe-area-inset-top))",
+            paddingBottom: "calc(10.5rem + env(safe-area-inset-bottom))",
+          }}
         >
           <h1 className="sr-only">星光待辦</h1>
           {tab === "tasks" && (
@@ -395,11 +403,15 @@ export default function App() {
               weekKey={weekKey}
               filter={filter}
               onFilter={setFilter}
-              onAddCategory={() => setCategoryForm({ open: true, category: null })}
+              onAddCategory={() => {
+                setCategoryFormSeq((n) => n + 1);
+                setCategoryForm({ open: true, category: null });
+              }}
               onAddTask={() => {
                 setNewTaskFormSeq((n) => n + 1);
                 setTaskForm({ open: true, task: null });
               }}
+              modalOpen={modalOpen}
               onEditTask={(t) => setTaskForm({ open: true, task: t })}
               onToggleTask={handleToggleTask}
             />
@@ -409,7 +421,10 @@ export default function App() {
               state={state}
               today={today}
               weekKey={weekKey}
-              onAdd={() => setCategoryForm({ open: true, category: null })}
+              onAdd={() => {
+                setCategoryFormSeq((n) => n + 1);
+                setCategoryForm({ open: true, category: null });
+              }}
               onEdit={(c) => setCategoryForm({ open: true, category: c })}
               onDelete={handleDeleteCategory}
             />
@@ -420,7 +435,10 @@ export default function App() {
               theme={theme}
               onUnlockOrSwitch={handleUnlockOrSwitch}
               onRedeem={handleRedeem}
-              onAddReward={() => setRewardForm({ open: true, reward: null })}
+              onAddReward={() => {
+                setRewardFormSeq((n) => n + 1);
+                setRewardForm({ open: true, reward: null });
+              }}
               onEditReward={(r) => setRewardForm({ open: true, reward: r })}
               onDeleteReward={handleDeleteReward}
             />
@@ -443,25 +461,26 @@ export default function App() {
 
       <CelebrationModal data={celebration} onClose={() => setCelebration(null)} />
       <TaskFormSheet
-        key={taskForm.task?.id ?? `new-${newTaskFormSeq}`}
         open={taskForm.open}
         task={taskForm.task}
         categories={state.categories}
+        resetKey={taskForm.task?.id ?? `new-${newTaskFormSeq}`}
+        defaultCategoryId={newTaskCategoryId}
         onClose={() => setTaskForm({ open: false, task: null })}
         onSave={handleSaveTask}
         onDelete={taskForm.task ? handleDeleteTask : undefined}
       />
       <CategoryFormSheet
-        key={categoryForm.category?.id ?? "new"}
         open={categoryForm.open}
         category={categoryForm.category}
+        resetKey={categoryForm.category?.id ?? `new-${categoryFormSeq}`}
         onClose={() => setCategoryForm({ open: false, category: null })}
         onSave={handleSaveCategory}
       />
       <RewardFormSheet
-        key={rewardForm.reward?.id ?? "new"}
         open={rewardForm.open}
         reward={rewardForm.reward}
+        resetKey={rewardForm.reward?.id ?? `new-${rewardFormSeq}`}
         onClose={() => setRewardForm({ open: false, reward: null })}
         onSave={handleSaveReward}
       />
@@ -482,7 +501,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white shadow-lg"
+          className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-50 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white shadow-lg"
         >
           {toast}
         </div>

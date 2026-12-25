@@ -17,6 +17,10 @@ interface Props {
   /** null = 新增；否則為編輯 */
   task: Task | null;
   categories: Category[];
+  /** 每次打開新增表單都換新值，用來清掉上次輸入 */
+  resetKey: string;
+  /** 新增時預設分類；有篩選時跟目前分類一致 */
+  defaultCategoryId: string;
   onClose: () => void;
   onSave: (data: TaskFormData) => void;
   onDelete?: () => void;
@@ -34,14 +38,36 @@ const REPEAT_OPTIONS: Array<{ id: Repeat; label: string }> = [
   { id: "weekly", label: "每週" },
 ];
 
-export default function TaskFormSheet({ open, task, categories, onClose, onSave, onDelete }: Props) {
+export default function TaskFormSheet({
+  open,
+  task,
+  categories,
+  resetKey,
+  defaultCategoryId,
+  onClose,
+  onSave,
+  onDelete,
+}: Props) {
   const [title, setTitle] = useState(task?.title ?? "");
-  const [categoryId, setCategoryId] = useState(task?.categoryId ?? categories[0]?.id ?? "other");
+  const [categoryId, setCategoryId] = useState(task?.categoryId ?? defaultCategoryId);
   const [difficulty, setDifficulty] = useState<Difficulty>(task?.difficulty ?? "normal");
   const [points, setPoints] = useState(task?.points ?? 30);
   const [note, setNote] = useState(task?.note ?? "");
   const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
   const [repeat, setRepeat] = useState<Repeat>(task?.repeat ?? "none");
+  const [appliedKey, setAppliedKey] = useState(resetKey);
+
+  // 不重新掛載 dialog：showModal 期間換 key 會留下孤兒分類表單。改在開啟代號變化時重設欄位。
+  if (resetKey !== appliedKey) {
+    setAppliedKey(resetKey);
+    setTitle(task?.title ?? "");
+    setCategoryId(task?.categoryId ?? defaultCategoryId);
+    setDifficulty(task?.difficulty ?? "normal");
+    setPoints(task?.points ?? 30);
+    setNote(task?.note ?? "");
+    setDueDate(task?.dueDate ?? "");
+    setRepeat(task?.repeat ?? "none");
+  }
 
   function pickPreset(p: { id: Difficulty; points: number }) {
     setDifficulty(p.id);
