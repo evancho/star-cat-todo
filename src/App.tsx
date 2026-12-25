@@ -58,10 +58,15 @@ export default function App() {
   const [confirmState, setConfirmState] = useState<ConfirmState>(CLOSED_CONFIRM);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
+  const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     saveState(state);
   }, [state]);
+
+  useEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  }, [tab]);
 
   const theme = themeById(state.currentCat);
   const today = todayStr();
@@ -374,9 +379,10 @@ export default function App() {
       style={{ "--bg": theme.bg, "--primary": theme.primary, "--text": theme.text } as CSSProperties}
       className="min-h-dvh bg-[var(--bg)] text-[var(--text)] transition-colors"
     >
-      <div className="mx-auto min-h-dvh w-full max-w-[430px]">
+      <div className="relative mx-auto flex h-dvh w-full max-w-[430px] flex-col">
         <main
-          className="px-4 pb-28"
+          ref={mainRef}
+          className="relative min-h-0 flex-1 overflow-y-auto px-4 pb-24"
           style={{ paddingTop: "max(1.25rem, env(safe-area-inset-top))" }}
         >
           <h1 className="sr-only">星光待辦</h1>

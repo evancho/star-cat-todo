@@ -64,11 +64,12 @@ export default function TasksPage({
         type="button"
         onClick={onAddTask}
         aria-label="新增任務"
-        className="fixed bottom-24 z-10 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg transition-transform active:scale-95"
+        className="fixed z-10 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg transition-transform active:scale-95"
         style={{
           background: "var(--primary)",
-          // 桌面寬螢幕時對齊 430px 卡片容器右緣
+          // 桌面寬螢幕時對齊 430px 卡片容器右緣；底部留在分頁列上方（含安全區）
           right: "max(1rem, calc(50% - 199px))",
+          bottom: "calc(6rem + env(safe-area-inset-bottom))",
         }}
       >
         <IconPlus className="h-7 w-7" />
