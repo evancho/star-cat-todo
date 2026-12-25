@@ -236,13 +236,13 @@ describe("備份匯入匯出", () => {
 
   it("備份格式：app/version/exportedAt/data", () => {
     const parsed = JSON.parse(buildBackup(defaultState()));
-    expect(parsed.app).toBe("star-cat-todo");
+    expect(parsed.app).toBe("lazy-to-do");
     expect(parsed.version).toBe(1);
     expect(typeof parsed.exportedAt).toBe("string");
     expect(parsed.data).toBeDefined();
   });
 
-  it("非星光待辦的檔案拒絕匯入", () => {
+  it("非 lazy to do 的檔案拒絕匯入", () => {
     const r = validateBackupText(JSON.stringify({ app: "other", version: 1, data: {} }));
     expect(r.ok).toBe(false);
   });
@@ -256,6 +256,13 @@ describe("備份匯入匯出", () => {
       JSON.stringify({ app: "star-cat-todo", version: 1, data: { version: 1 } }),
     );
     expect(r.ok).toBe(false);
+  });
+
+  it("舊的 star-cat-todo 備份仍可匯入", () => {
+    const parsed = JSON.parse(buildBackup(defaultState()));
+    parsed.app = "star-cat-todo";
+    const result = validateBackupText(JSON.stringify(parsed));
+    expect(result.ok).toBe(true);
   });
 
   it("舊備份沒有重要欄位時，匯入後視為不重要", () => {

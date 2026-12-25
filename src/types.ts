@@ -64,5 +64,7 @@ export interface AppState {
 export const DONE_CATEGORY_ID = "done";
 
 export const STORAGE_KEY = "***";
-export const BACKUP_APP_ID = "star-cat-todo";
+export const APP_NAME = "lazy to do";
+export const BACKUP_APP_ID = "lazy-to-do";
+export const LEGACY_BACKUP_APP_ID = "star-cat-todo";
 export const BACKUP_VERSION = 1;

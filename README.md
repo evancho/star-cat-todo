@@ -1,4 +1,4 @@
-# 星光待辦 ⭐🐱
+# lazy to do
 
 解任務拿積分的可愛貓咪待辦清單。完成任務獲得積分與等量 EXP，用積分解鎖貓咪主題或兌換自己設定的小獎勵。
 
@@ -70,7 +70,7 @@ npm run build     # 型別檢查＋建置
 ## 資料與備份
 
 - 儲存鍵：`star-cat-todo:v1`
-- 備份格式：`{ app: "star-cat-todo", version: 1, exportedAt, data }`
+- 備份格式：`{ app: "lazy-to-do", version: 1, exportedAt, data }`。舊的 `star-cat-todo` 備份仍可匯入。
 - 匯入前會檢查格式，格式錯誤不覆蓋現有資料；覆蓋前要確認。重設資料需連續確認兩次。
 
 ## 部署

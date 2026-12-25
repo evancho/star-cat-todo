@@ -349,7 +349,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `star-cat-todo-backup-${today}.json`;
+    a.download = `lazy-to-do-backup-${today}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast("備份已匯出");
@@ -415,7 +415,7 @@ export default function App() {
             paddingBottom: "calc(10.5rem + env(safe-area-inset-bottom))",
           }}
         >
-          <h1 className="sr-only">星光待辦</h1>
+          <h1 className="sr-only">lazy to do</h1>
           {tab === "tasks" && (
             <TasksPage
               state={state}

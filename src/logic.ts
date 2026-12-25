@@ -7,7 +7,7 @@ import type {
   Reward,
   Task,
 } from "./types";
-import { BACKUP_APP_ID, BACKUP_VERSION, DONE_CATEGORY_ID } from "./types";
+import { APP_NAME, BACKUP_APP_ID, BACKUP_VERSION, DONE_CATEGORY_ID, LEGACY_BACKUP_APP_ID } from "./types";
 
 /* ---------- 日期 ---------- */
 
@@ -399,7 +399,9 @@ export function validateBackupText(text: string): ValidationResult {
     return { ok: false, error: "不是有效的 JSON 檔案" };
   }
   if (!isObj(parsed)) return { ok: false, error: "備份格式不正確" };
-  if (parsed.app !== BACKUP_APP_ID) return { ok: false, error: "這不是星光待辦的備份檔" };
+  if (parsed.app !== BACKUP_APP_ID && parsed.app !== LEGACY_BACKUP_APP_ID) {
+    return { ok: false, error: `這不是 ${APP_NAME} 的備份檔` };
+  }
   if (parsed.version !== BACKUP_VERSION) {
     return { ok: false, error: `不支援的備份版本（v${String(parsed.version)}）` };
   }
