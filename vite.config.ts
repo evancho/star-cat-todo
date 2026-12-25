@@ -14,8 +14,8 @@ export default defineConfig({
       includeAssets: ["cats/*.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"],
       manifest: {
         id: "star-cat-todo",
-        name: "星光待辦",
-        short_name: "星光待辦",
+        name: "lazy to do",
+        short_name: "lazy to do",
         description: "解任務拿積分的可愛貓咪待辦清單",
         lang: "zh-Hant",
         start_url: ".",

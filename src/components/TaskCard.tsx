@@ -1,15 +1,19 @@
 import type { PointerEvent } from "react";
 import type { Category, Task } from "../types";
-import { IconCheck, IconGrip } from "./icons";
+import { IconCheck, IconGrip, IconTrash } from "./icons";
 
 interface Props {
   task: Task;
   category: Category | undefined;
   done: boolean;
   dragging: boolean;
-  dragHandleProps: {
+  dragHandleProps?: {
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void;
   };
+  completedDate?: string | null;
+  selected?: boolean;
+  onSelect?: () => void;
+  onDelete?: () => void;
   onToggle: () => void;
   onEdit: () => void;
 }
@@ -20,6 +24,10 @@ export default function TaskCard({
   done,
   dragging,
   dragHandleProps,
+  completedDate,
+  selected = false,
+  onSelect,
+  onDelete,
   onToggle,
   onEdit,
 }: Props) {
@@ -31,14 +39,18 @@ export default function TaskCard({
       } ${dragging ? "opacity-70 ring-2 ring-[var(--primary)]" : ""}`}
       style={done ? { background: "color-mix(in srgb, var(--primary) 10%, white)" } : undefined}
     >
-      <button
-        type="button"
-        aria-label={`拖曳調整「${task.title}」的順序`}
-        className="flex h-8 w-7 shrink-0 touch-none items-center justify-center rounded-lg text-gray-300"
-        {...dragHandleProps}
-      >
-        <IconGrip className="h-5 w-5" />
-      </button>
+      {dragHandleProps ? (
+        <button
+          type="button"
+          aria-label={`拖曳調整「${task.title}」的順序`}
+          className="flex h-8 w-7 shrink-0 touch-none items-center justify-center rounded-lg text-gray-300"
+          {...dragHandleProps}
+        >
+          <IconGrip className="h-5 w-5" />
+        </button>
+      ) : (
+        <span className="h-8 w-7 shrink-0" />
+      )}
       <button
         type="button"
         onClick={onToggle}
@@ -61,18 +73,27 @@ export default function TaskCard({
       >
         <div
           className={`truncate text-[15px] ${
-            task.important ? "font-bold text-red-600" : "font-medium"
-          } ${done ? "line-through opacity-50" : ""}`}
+            done
+              ? "font-medium text-gray-400 line-through"
+              : task.important
+                ? "font-bold text-red-600"
+                : "font-medium"
+          }`}
         >
           {task.title}
         </div>
-        <div className="mt-1 flex items-center gap-1.5">
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {category && (
             <span
               className="rounded-full px-2 py-0.5 text-[11px] font-medium"
               style={{ background: `${category.color}22`, color: category.color }}
             >
               {category.name}
+            </span>
+          )}
+          {completedDate && (
+            <span className="rounded-full bg-black/5 px-2 py-0.5 text-[11px] text-gray-500">
+              {completedDate}
             </span>
           )}
           {task.repeat !== "none" && (
@@ -87,9 +108,28 @@ export default function TaskCard({
           )}
         </div>
       </button>
-      <div className="shrink-0 text-sm font-bold" style={{ color: "var(--primary)" }}>
+      <div className="shrink-0 text-sm font-bold" style={{ color: done ? "rgb(156 163 175)" : "var(--primary)" }}>
         +{task.points} ★
       </div>
+      {onSelect && (
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onSelect}
+          aria-label={`選取「${task.title}」`}
+          className="h-4 w-4 shrink-0"
+        />
+      )}
+      {onDelete && (
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label={`刪除「${task.title}」`}
+          className="rounded-full p-1.5 text-gray-400 hover:text-red-500"
+        >
+          <IconTrash className="h-4.5 w-4.5" />
+        </button>
+      )}
     </li>
   );
 }

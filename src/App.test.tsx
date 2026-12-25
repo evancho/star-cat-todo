@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "./App";
-import { defaultState } from "./logic";
+import { daysBefore, defaultState, todayStr } from "./logic";
 import { STORAGE_KEY } from "./types";
 import type { Task } from "./types";
 
@@ -13,8 +13,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 /** 寫一筆測試任務進 localStorage（預設任務清單已清空，煙霧測試需自備資料） */
-function seedWithTask(title: string, points: number): void {
-  const task: Task = {
+function makeSeedTask(title: string, points = 15): Task {
+  return {
     id: crypto.randomUUID(),
     title,
     categoryId: "life",
@@ -30,8 +30,11 @@ function seedWithTask(title: string, points: number): void {
     awardedExp: 0,
     completedAt: null,
   };
+}
+
+function seedWithTask(title: string, points: number): void {
   const s = defaultState();
-  s.tasks = [task];
+  s.tasks = [makeSeedTask(title, points)];
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
 
@@ -53,7 +56,12 @@ describe("App 煙霧測試", () => {
     fireEvent.click(screen.getByRole("button", { name: /完成「買鮮奶」/ }));
     expect(screen.getByText(/完成任務！ \+15/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "太棒了！" }));
+    const title = screen.getByText("買鮮奶");
+    expect(title.className).toMatch(/line-through/);
     expect(screen.getByRole("button", { name: /取消完成「買鮮奶」/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "已完成" }));
+    expect(screen.getByRole("button", { name: /取消完成「買鮮奶」/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "編輯任務「買鮮奶」" })).toHaveTextContent("生活");
   });
 
   it("取消完成：扣回積分", () => {
@@ -61,7 +69,9 @@ describe("App 煙霧測試", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /完成「買鮮奶」/ }));
     fireEvent.click(screen.getByRole("button", { name: "太棒了！" }));
+    fireEvent.click(screen.getByRole("tab", { name: "已完成" }));
     fireEvent.click(screen.getByRole("button", { name: /取消完成「買鮮奶」/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "全部" }));
     // 回到未完成態，可再次完成
     expect(screen.getByRole("button", { name: /完成「買鮮奶」/ })).toBeInTheDocument();
   });
@@ -154,6 +164,92 @@ describe("App 煙霧測試", () => {
     fireEvent.click(screen.getByRole("button", { name: "解鎖糰子三花貓，需要 300 積分" }));
     fireEvent.click(screen.getByRole("button", { name: "解鎖" }));
     expect(screen.getByRole("button", { name: "糰子三花貓（使用中的主題）" })).toBeInTheDocument();
+  });
+
+  it("任務頁看得到旅遊、拍照與已完成，新增表單不含已完成", () => {
+    render(<App />);
+    expect(screen.getByRole("tab", { name: "旅遊" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "拍照" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "已完成" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "新增任務" }));
+    const options = [...document.querySelectorAll("#tf-category option")].map((option) => option.textContent);
+    expect(options).toContain("旅遊");
+    expect(options).toContain("拍照");
+    expect(options).not.toContain("已完成");
+  });
+
+  it("超過 30 天的一次性任務可批次刪除，且不扣積分", () => {
+    const today = todayStr();
+    const oldDay = daysBefore(today, 31);
+    const s = defaultState();
+    s.points = 40;
+    s.level = 2;
+    s.levelExp = 10;
+    s.streakCurrent = 3;
+    s.stats = { totalCompleted: 4, totalPointsEarned: 40 };
+    s.achievements = ["first_task"];
+    s.tasks = [
+      {
+        ...makeSeedTask("舊任務"),
+        done: true,
+        completedAt: `${oldDay}T12:00:00`,
+        awardedPoints: 15,
+      },
+      {
+        ...makeSeedTask("新完成"),
+        done: true,
+        completedAt: `${today}T12:00:00`,
+        awardedPoints: 15,
+      },
+      {
+        ...makeSeedTask("每日舊任務"),
+        repeat: "daily",
+        cycleKey: today,
+        done: true,
+        completedAt: `${oldDay}T12:00:00`,
+        awardedPoints: 15,
+      },
+      {
+        ...makeSeedTask("沒有日期"),
+        done: true,
+        completedAt: null,
+        awardedPoints: 15,
+      },
+    ];
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    render(<App />);
+    fireEvent.click(screen.getByRole("tab", { name: "已完成" }));
+    const titles = screen.getAllByRole("button", { name: /編輯任務/ }).map((button) => button.textContent);
+    expect(titles[0]).toContain("新完成");
+    expect(screen.getByText(today.replaceAll("-", "/"))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "清理" }));
+    fireEvent.click(screen.getByRole("button", { name: "勾選超過一個月（30 天）" }));
+    expect(screen.getByRole("checkbox", { name: "選取「舊任務」" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "選取「新完成」" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "選取「沒有日期」" })).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "選取「每日舊任務」" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "選取「新完成」" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "選取「新完成」" }));
+    fireEvent.click(screen.getByRole("button", { name: "刪除已選（1 筆）" }));
+    fireEvent.click(screen.getByRole("button", { name: "刪除" }));
+    expect(screen.queryByText("舊任務")).not.toBeInTheDocument();
+    expect(screen.getByText("新完成")).toBeInTheDocument();
+    expect(screen.getByText("每日舊任務")).toBeInTheDocument();
+    expect(screen.getByText("沒有日期")).toBeInTheDocument();
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as {
+      points: number;
+      level: number;
+      levelExp: number;
+      streakCurrent: number;
+      achievements: string[];
+      stats: { totalCompleted: number };
+    };
+    expect(saved.points).toBe(40);
+    expect(saved.level).toBe(2);
+    expect(saved.levelExp).toBe(10);
+    expect(saved.streakCurrent).toBe(3);
+    expect(saved.achievements).toEqual(["first_task"]);
+    expect(saved.stats.totalCompleted).toBe(4);
   });
 
   it("新增分類後，任務頁膠囊列看得到新分類", () => {

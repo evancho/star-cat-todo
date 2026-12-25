@@ -7,7 +7,7 @@ import type {
   Reward,
   Task,
 } from "./types";
-import { BACKUP_APP_ID, BACKUP_VERSION } from "./types";
+import { APP_NAME, BACKUP_APP_ID, BACKUP_VERSION, DONE_CATEGORY_ID, LEGACY_BACKUP_APP_ID } from "./types";
 
 /* ---------- 日期 ---------- */
 
@@ -145,8 +145,134 @@ const DEFAULT_CATEGORIES: Category[] = [
   { id: "study", name: "學習", color: "#8FA8E8", locked: true },
   { id: "shopping", name: "採買", color: "#78C29B", locked: true },
   { id: "sports", name: "運動", color: "#F49AB8", locked: true },
+  { id: "travel", name: "旅遊", color: "#6FBFC9", locked: true },
+  { id: "photo", name: "拍照", color: "#F5C451", locked: true },
   { id: "other", name: "其他", color: "#B8A9D9", locked: true },
 ];
+
+const DONE_CATEGORY: Category = {
+  id: DONE_CATEGORY_ID,
+  name: "已完成",
+  color: "#9CA3AF",
+  locked: true,
+};
+
+/** 舊資料補上旅遊、拍照；已完成固定放在最後，且不能拿來當任務分類 */
+export function ensureBuiltinCategories(categories: Category[]): Category[] {
+  const withoutDone = categories.filter((category) => category.id !== DONE_CATEGORY_ID);
+  const ids = new Set(withoutDone.map((category) => category.id));
+  const missing = DEFAULT_CATEGORIES.filter(
+    (category) => (category.id === "travel" || category.id === "photo") && !ids.has(category.id),
+  ).map((category) => ({ ...category }));
+  const otherIndex = withoutDone.findIndex((category) => category.id === "other");
+  const next = [...withoutDone];
+  if (missing.length > 0) {
+    if (otherIndex >= 0) next.splice(otherIndex, 0, ...missing);
+    else next.push(...missing);
+  }
+  next.push({ ...DONE_CATEGORY });
+  return next;
+}
+
+/** 把指定任務移到清單最後 */
+export function moveTaskToEnd(tasks: Task[], taskId: string): Task[] {
+  const task = tasks.find((item) => item.id === taskId);
+  if (!task) return tasks;
+  return [...tasks.filter((item) => item.id !== taskId), task];
+}
+
+/** 取消完成時，把任務放回未完成區的最後面 */
+export function moveTaskBeforeDone(
+  tasks: Task[],
+  taskId: string,
+  today: string,
+  weekKey: string,
+): Task[] {
+  const task = tasks.find((item) => item.id === taskId);
+  if (!task) return tasks;
+  const rest = tasks.filter((item) => item.id !== taskId);
+  const firstDone = rest.findIndex((item) => isTaskDone(item, today, weekKey));
+  if (firstDone < 0) return [...rest, task];
+  return [...rest.slice(0, firstDone), task, ...rest.slice(firstDone)];
+}
+
+function localDateOf(iso: string): string | null {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return todayStr(date);
+}
+
+/** today 往前推指定天數的本地日期 */
+export function daysBefore(today: string, days: number): string {
+  const cursor = new Date(`${today}T12:00:00`);
+  cursor.setDate(cursor.getDate() - days);
+  return todayStr(cursor);
+}
+
+/**
+ * 一次性任務的完成日距離今天超過 30 天。
+ * 缺少完成時間、日期無效、或每日／每週任務，都不自動算進去。
+ */
+export function isCompletedOver30Days(
+  task: Task,
+  today: string,
+  weekKey: string,
+): boolean {
+  if (task.repeat !== "none") return false;
+  if (!isTaskDone(task, today, weekKey) || !task.completedAt) return false;
+  const completedDay = localDateOf(task.completedAt);
+  if (!completedDay) return false;
+  return completedDay < daysBefore(today, 30);
+}
+
+/** 完成日期顯示成 YYYY/MM/DD；沒有有效時間就回 null */
+export function formatCompletedDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const day = localDateOf(iso);
+  return day ? day.replaceAll("-", "/") : null;
+}
+
+/** 已完成清單：有完成時間的由新到舊，沒有時間的排在最後 */
+export function sortCompletedNewest(tasks: Task[]): Task[] {
+  return [...tasks].sort((a, b) => {
+    const aTime = a.completedAt ? Date.parse(a.completedAt) : Number.NaN;
+    const bTime = b.completedAt ? Date.parse(b.completedAt) : Number.NaN;
+    const aOk = Number.isFinite(aTime);
+    const bOk = Number.isFinite(bTime);
+    if (!aOk && !bOk) return 0;
+    if (!aOk) return 1;
+    if (!bOk) return -1;
+    return bTime - aTime;
+  });
+}
+
+/** 未完成維持原相對順序在上，已完成維持原相對順序在下 */
+export function openThenDone(tasks: Task[], today: string, weekKey: string): Task[] {
+  const open: Task[] = [];
+  const done: Task[] = [];
+  for (const task of tasks) {
+    if (isTaskDone(task, today, weekKey)) done.push(task);
+    else open.push(task);
+  }
+  return [...open, ...done];
+}
+
+/** 拖曳後仍把已完成留在未完成下面 */
+export function keepDoneBelow(ids: string[], doneIds: ReadonlySet<string>): string[] {
+  return [...ids.filter((id) => !doneIds.has(id)), ...ids.filter((id) => doneIds.has(id))];
+}
+
+/** 新任務插在已完成區前面 */
+export function insertTaskBeforeDone(
+  tasks: Task[],
+  task: Task,
+  today: string,
+  weekKey: string,
+): Task[] {
+  const firstDone = tasks.findIndex((item) => isTaskDone(item, today, weekKey));
+  if (firstDone < 0) return [...tasks, task];
+  return [...tasks.slice(0, firstDone), task, ...tasks.slice(firstDone)];
+}
 
 export function defaultState(): AppState {
   return {
@@ -159,7 +285,7 @@ export function defaultState(): AppState {
     lastDoneDate: null,
     unlockedCats: ["starlight"],
     currentCat: "starlight",
-    categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+    categories: ensureBuiltinCategories(DEFAULT_CATEGORIES.map((c) => ({ ...c }))),
     tasks: [],
     rewards: [
       { id: crypto.randomUUID(), name: "喝一杯手搖飲", points: 150 },
@@ -307,7 +433,7 @@ export function normalizeState(data: unknown): AppState | null {
     lastDoneDate: typeof data.lastDoneDate === "string" ? data.lastDoneDate : null,
     unlockedCats,
     currentCat,
-    categories,
+    categories: ensureBuiltinCategories(categories),
     tasks,
     rewards,
     redemptions,
@@ -324,7 +450,9 @@ export function validateBackupText(text: string): ValidationResult {
     return { ok: false, error: "不是有效的 JSON 檔案" };
   }
   if (!isObj(parsed)) return { ok: false, error: "備份格式不正確" };
-  if (parsed.app !== BACKUP_APP_ID) return { ok: false, error: "這不是星光待辦的備份檔" };
+  if (parsed.app !== BACKUP_APP_ID && parsed.app !== LEGACY_BACKUP_APP_ID) {
+    return { ok: false, error: `這不是 ${APP_NAME} 的備份檔` };
+  }
   if (parsed.version !== BACKUP_VERSION) {
     return { ok: false, error: `不支援的備份版本（v${String(parsed.version)}）` };
   }

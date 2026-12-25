@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { Category } from "../types";
 import { IconPlus } from "./icons";
 
@@ -10,11 +11,18 @@ interface Props {
 }
 
 export default function CategoryPills({ categories, selected, onSelect, onAdd }: Props) {
+  const selectedRef = useRef<HTMLButtonElement>(null);
   const pillBase =
     "shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors";
+
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView?.({ inline: "center", block: "nearest" });
+  }, [selected]);
+
   return (
     <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="任務分類篩選">
       <button
+        ref={selected === null ? selectedRef : undefined}
         type="button"
         role="tab"
         aria-selected={selected === null}
@@ -33,6 +41,7 @@ export default function CategoryPills({ categories, selected, onSelect, onAdd }:
         return (
           <button
             key={c.id}
+            ref={active ? selectedRef : undefined}
             type="button"
             role="tab"
             aria-selected={active}

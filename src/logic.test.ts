@@ -6,13 +6,21 @@ import {
   cycleKeyForTask,
   defaultState,
   effectiveStreak,
+  ensureBuiltinCategories,
   expToNext,
+  daysBefore,
+  formatCompletedDate,
+  isCompletedOver30Days,
   isTaskDone,
   isoWeekKey,
+  keepDoneBelow,
   levelNeed,
   moveId,
+  moveTaskToEnd,
   newlyEarnedAchievements,
+  openThenDone,
   reorderSubset,
+  sortCompletedNewest,
   streakAfterCompletion,
   validateBackupText,
   yesterdayOf,
@@ -161,12 +169,90 @@ describe("預設資料", () => {
     expect(s.currentCat).toBe("starlight");
   });
 
-  it("預設五個鎖定分類、空任務清單、四項獎勵", () => {
+  it("預設含旅遊、拍照與已完成，任務清單是空的", () => {
     const s = defaultState();
-    expect(s.categories).toHaveLength(5);
+    expect(s.categories.map((c) => c.name)).toEqual([
+      "生活",
+      "學習",
+      "採買",
+      "運動",
+      "旅遊",
+      "拍照",
+      "其他",
+      "已完成",
+    ]);
     expect(s.categories.every((c) => c.locked)).toBe(true);
     expect(s.tasks).toHaveLength(0);
     expect(s.rewards).toHaveLength(4);
+  });
+
+  it("舊資料會補上旅遊、拍照，已完成固定在最後", () => {
+    const migrated = ensureBuiltinCategories([
+      { id: "life", name: "生活", color: "#F79B5C", locked: true },
+      { id: "custom", name: "工作", color: "#000", locked: false },
+      { id: "other", name: "其他", color: "#B8A9D9", locked: true },
+    ]);
+    expect(migrated.map((c) => c.id)).toEqual(["life", "custom", "travel", "photo", "other", "done"]);
+  });
+});
+
+describe("完成項目整理", () => {
+  it("完成的任務移到清單最後", () => {
+    expect(moveTaskToEnd([makeTask({ id: "a" }), makeTask({ id: "b" })], "a").map((t) => t.id)).toEqual([
+      "b",
+      "a",
+    ]);
+  });
+
+  it("完成日距離今天超過 30 天才算超過一個月", () => {
+    const today = "2026-12-26";
+    expect(daysBefore(today, 30)).toBe("2026-11-26");
+    const old = makeTask({
+      done: true,
+      completedAt: "2026-11-25T12:00:00.000Z",
+    });
+    const boundary = makeTask({
+      done: true,
+      completedAt: "2026-11-26T12:00:00.000Z",
+    });
+    const missing = makeTask({ done: true, completedAt: null });
+    const daily = makeTask({
+      done: true,
+      repeat: "daily",
+      cycleKey: today,
+      completedAt: "2026-11-01T12:00:00.000Z",
+    });
+    expect(isCompletedOver30Days(old, today, "2026-W52")).toBe(true);
+    expect(isCompletedOver30Days(boundary, today, "2026-W52")).toBe(false);
+    expect(isCompletedOver30Days(missing, today, "2026-W52")).toBe(false);
+    expect(isCompletedOver30Days(daily, today, "2026-W52")).toBe(false);
+  });
+
+  it("未完成排在已完成上面，已完成分頁依完成時間由新到舊", () => {
+    const today = "2026-12-26";
+    const tasks = [
+      makeTask({ id: "done-old", done: true, completedAt: "2026-12-01T12:00:00.000Z" }),
+      makeTask({ id: "open", done: false }),
+      makeTask({ id: "done-new", done: true, completedAt: "2026-12-20T12:00:00.000Z" }),
+      makeTask({ id: "done-missing", done: true, completedAt: null }),
+    ];
+    expect(openThenDone(tasks, today, "2026-W52").map((task) => task.id)).toEqual([
+      "open",
+      "done-old",
+      "done-new",
+      "done-missing",
+    ]);
+    expect(sortCompletedNewest(tasks.filter((task) => task.done)).map((task) => task.id)).toEqual([
+      "done-new",
+      "done-old",
+      "done-missing",
+    ]);
+    expect(keepDoneBelow(["done-new", "open", "done-old"], new Set(["done-new", "done-old"]))).toEqual([
+      "open",
+      "done-new",
+      "done-old",
+    ]);
+    expect(formatCompletedDate("2026-12-20T12:00:00.000Z")).toBe("2026/12/20");
   });
 });
 
@@ -190,13 +276,13 @@ describe("備份匯入匯出", () => {
 
   it("備份格式：app/version/exportedAt/data", () => {
     const parsed = JSON.parse(buildBackup(defaultState()));
-    expect(parsed.app).toBe("star-cat-todo");
+    expect(parsed.app).toBe("lazy-to-do");
     expect(parsed.version).toBe(1);
     expect(typeof parsed.exportedAt).toBe("string");
     expect(parsed.data).toBeDefined();
   });
 
-  it("非星光待辦的檔案拒絕匯入", () => {
+  it("非 lazy to do 的檔案拒絕匯入", () => {
     const r = validateBackupText(JSON.stringify({ app: "other", version: 1, data: {} }));
     expect(r.ok).toBe(false);
   });
@@ -210,6 +296,13 @@ describe("備份匯入匯出", () => {
       JSON.stringify({ app: "star-cat-todo", version: 1, data: { version: 1 } }),
     );
     expect(r.ok).toBe(false);
+  });
+
+  it("舊的 star-cat-todo 備份仍可匯入", () => {
+    const parsed = JSON.parse(buildBackup(defaultState()));
+    parsed.app = "star-cat-todo";
+    const result = validateBackupText(JSON.stringify(parsed));
+    expect(result.ok).toBe(true);
   });
 
   it("舊備份沒有重要欄位時，匯入後視為不重要", () => {
