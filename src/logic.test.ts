@@ -158,16 +158,11 @@ describe("預設資料", () => {
     expect(s.currentCat).toBe("starlight");
   });
 
-  it("預設五個鎖定分類與四筆任務、四項獎勵", () => {
+  it("預設五個鎖定分類、空任務清單、四項獎勵", () => {
     const s = defaultState();
     expect(s.categories).toHaveLength(5);
     expect(s.categories.every((c) => c.locked)).toBe(true);
-    expect(s.tasks.map((t) => t.title)).toEqual([
-      "整理桌上發票",
-      "讀日文 30 分鐘",
-      "運動 30 分鐘",
-      "買鮮奶",
-    ]);
+    expect(s.tasks).toHaveLength(0);
     expect(s.rewards).toHaveLength(4);
   });
 });
@@ -178,13 +173,15 @@ describe("備份匯入匯出", () => {
     s.points = 120;
     s.level = 2;
     s.levelExp = 30;
+    s.tasks = [makeTask({ title: "測試任務" })];
     const text = buildBackup(s);
     const result = validateBackupText(text);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.state.points).toBe(120);
       expect(result.state.level).toBe(2);
-      expect(result.state.tasks).toHaveLength(4);
+      expect(result.state.tasks).toHaveLength(1);
+      expect(result.state.tasks[0].title).toBe("測試任務");
     }
   });
 
@@ -214,6 +211,7 @@ describe("備份匯入匯出", () => {
 
   it("任務欄位型別錯誤拒絕匯入", () => {
     const bad = defaultState();
+    bad.tasks = [makeTask()];
     // @ts-expect-error 測試用：刻意塞錯誤型別
     bad.tasks[0].points = "很多";
     const r = validateBackupText(buildBackup(bad));

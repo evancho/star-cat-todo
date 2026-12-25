@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "./App";
+import { defaultState } from "./logic";
+import { STORAGE_KEY } from "./types";
+import type { Task } from "./types";
 
 beforeEach(() => {
   localStorage.clear();
@@ -9,16 +12,37 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+/** 寫一筆測試任務進 localStorage（預設任務清單已清空，煙霧測試需自備資料） */
+function seedWithTask(title: string, points: number): void {
+  const task: Task = {
+    id: crypto.randomUUID(),
+    title,
+    categoryId: "life",
+    points,
+    difficulty: "custom",
+    note: "",
+    dueDate: null,
+    repeat: "none",
+    done: false,
+    cycleKey: null,
+    awardedPoints: 0,
+    awardedExp: 0,
+    completedAt: null,
+  };
+  const s = defaultState();
+  s.tasks = [task];
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+}
+
 describe("App 煙霧測試", () => {
-  it("預設載入：顯示預設任務與底部導航", () => {
+  it("預設載入：任務清單是空的、顯示底部導航", () => {
     render(<App />);
-    expect(screen.getByText("整理桌上發票")).toBeInTheDocument();
-    expect(screen.getByText("讀日文 30 分鐘")).toBeInTheDocument();
-    expect(screen.getByText("買鮮奶")).toBeInTheDocument();
+    expect(screen.getByText(/這裡還沒有任務/)).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "主選單" })).toBeInTheDocument();
   });
 
   it("完成任務：積分增加、出現慶祝卡、任務變完成態", () => {
+    seedWithTask("買鮮奶", 15);
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /完成「買鮮奶」/ }));
     expect(screen.getByText(/完成任務！ \+15/)).toBeInTheDocument();
@@ -27,6 +51,7 @@ describe("App 煙霧測試", () => {
   });
 
   it("取消完成：扣回積分", () => {
+    seedWithTask("買鮮奶", 15);
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /完成「買鮮奶」/ }));
     fireEvent.click(screen.getByRole("button", { name: "太棒了！" }));

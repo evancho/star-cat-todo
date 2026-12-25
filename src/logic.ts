@@ -148,24 +148,6 @@ const DEFAULT_CATEGORIES: Category[] = [
   { id: "other", name: "其他", color: "#B8A9D9", locked: true },
 ];
 
-function defaultTask(title: string, categoryId: string, points: number): Task {
-  return {
-    id: crypto.randomUUID(),
-    title,
-    categoryId,
-    points,
-    difficulty: "custom",
-    note: "",
-    dueDate: null,
-    repeat: "none",
-    done: false,
-    cycleKey: null,
-    awardedPoints: 0,
-    awardedExp: 0,
-    completedAt: null,
-  };
-}
-
 export function defaultState(): AppState {
   return {
     version: 1,
@@ -178,12 +160,7 @@ export function defaultState(): AppState {
     unlockedCats: ["starlight"],
     currentCat: "starlight",
     categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
-    tasks: [
-      defaultTask("整理桌上發票", "life", 20),
-      defaultTask("讀日文 30 分鐘", "study", 40),
-      defaultTask("運動 30 分鐘", "sports", 50),
-      defaultTask("買鮮奶", "shopping", 15),
-    ],
+    tasks: [],
     rewards: [
       { id: crypto.randomUUID(), name: "喝一杯手搖飲", points: 150 },
       { id: crypto.randomUUID(), name: "週末吃甜點", points: 300 },
