@@ -6,12 +6,16 @@ import {
   cycleKeyForTask,
   defaultState,
   effectiveStreak,
+  ensureBuiltinCategories,
   expToNext,
+  isCompletedOverOneMonth,
   isTaskDone,
   isoWeekKey,
   levelNeed,
   moveId,
+  moveTaskToEnd,
   newlyEarnedAchievements,
+  oneMonthBefore,
   reorderSubset,
   streakAfterCompletion,
   validateBackupText,
@@ -161,12 +165,54 @@ describe("預設資料", () => {
     expect(s.currentCat).toBe("starlight");
   });
 
-  it("預設五個鎖定分類、空任務清單、四項獎勵", () => {
+  it("預設含旅遊、拍照與已完成，任務清單是空的", () => {
     const s = defaultState();
-    expect(s.categories).toHaveLength(5);
+    expect(s.categories.map((c) => c.name)).toEqual([
+      "生活",
+      "學習",
+      "採買",
+      "運動",
+      "旅遊",
+      "拍照",
+      "其他",
+      "已完成",
+    ]);
     expect(s.categories.every((c) => c.locked)).toBe(true);
     expect(s.tasks).toHaveLength(0);
     expect(s.rewards).toHaveLength(4);
+  });
+
+  it("舊資料會補上旅遊、拍照，已完成固定在最後", () => {
+    const migrated = ensureBuiltinCategories([
+      { id: "life", name: "生活", color: "#F79B5C", locked: true },
+      { id: "custom", name: "工作", color: "#000", locked: false },
+      { id: "other", name: "其他", color: "#B8A9D9", locked: true },
+    ]);
+    expect(migrated.map((c) => c.id)).toEqual(["life", "custom", "travel", "photo", "other", "done"]);
+  });
+});
+
+describe("完成項目整理", () => {
+  it("完成的任務移到清單最後", () => {
+    expect(moveTaskToEnd([makeTask({ id: "a" }), makeTask({ id: "b" })], "a").map((t) => t.id)).toEqual([
+      "b",
+      "a",
+    ]);
+  });
+
+  it("完成日早於一個月前才算超過一個月", () => {
+    const today = "2026-12-26";
+    expect(oneMonthBefore(today)).toBe("2026-11-26");
+    const old = makeTask({
+      done: true,
+      completedAt: "2026-11-25T12:00:00.000Z",
+    });
+    const boundary = makeTask({
+      done: true,
+      completedAt: "2026-11-26T12:00:00.000Z",
+    });
+    expect(isCompletedOverOneMonth(old, today, "2026-W52")).toBe(true);
+    expect(isCompletedOverOneMonth(boundary, today, "2026-W52")).toBe(false);
   });
 });
 

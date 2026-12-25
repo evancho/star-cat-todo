@@ -8,6 +8,8 @@ import {
   expToNext,
   isTaskDone,
   isoWeekKey,
+  moveTaskBeforeDone,
+  moveTaskToEnd,
   newlyEarnedAchievements,
   streakAfterCompletion,
   todayStr,
@@ -15,7 +17,7 @@ import {
 } from "./logic";
 import { loadState, saveState } from "./store";
 import { themeById, type CatTheme } from "./themes";
-import type { AppState, Category, Reward, Task } from "./types";
+import { DONE_CATEGORY_ID, type AppState, type Category, type Reward, type Task } from "./types";
 import AchievementsPage from "./components/AchievementsPage";
 import BottomNav, { type Tab } from "./components/BottomNav";
 import CategoriesPage from "./components/CategoriesPage";
@@ -76,7 +78,11 @@ export default function App() {
   const weekKey = isoWeekKey();
   const modalOpen =
     taskForm.open || categoryForm.open || rewardForm.open || confirmState.open || celebration !== null;
-  const newTaskCategoryId = filter ?? state.categories[0]?.id ?? "other";
+  const assignableCategories = state.categories.filter((category) => category.id !== DONE_CATEGORY_ID);
+  const newTaskCategoryId =
+    filter && filter !== DONE_CATEGORY_ID
+      ? filter
+      : assignableCategories[0]?.id ?? "other";
 
   function showToast(msg: string) {
     setToast(msg);
@@ -98,14 +104,15 @@ export default function App() {
     if (isTaskDone(task, today, weekKey)) {
       // 取消完成：扣回該次實際獲得的積分與 EXP
       const loss = applyLoss(state, task.awardedPoints, task.awardedExp);
+      const reopened = state.tasks.map((t) =>
+        t.id === task.id
+          ? { ...t, done: false, cycleKey: null, awardedPoints: 0, awardedExp: 0, completedAt: null }
+          : t,
+      );
       setState({
         ...state,
         ...loss,
-        tasks: state.tasks.map((t) =>
-          t.id === task.id
-            ? { ...t, done: false, cycleKey: null, awardedPoints: 0, awardedExp: 0, completedAt: null }
-            : t,
-        ),
+        tasks: moveTaskBeforeDone(reopened, task.id, today, weekKey),
         stats: {
           totalCompleted: Math.max(0, state.stats.totalCompleted - 1),
           totalPointsEarned: Math.max(0, state.stats.totalPointsEarned - task.awardedPoints),
@@ -123,7 +130,7 @@ export default function App() {
       streakCurrent: streak,
       streakBest: Math.max(state.streakBest, streak),
       lastDoneDate: today,
-      tasks: state.tasks.map((t) =>
+      tasks: moveTaskToEnd(state.tasks, task.id).map((t) =>
         t.id === task.id
           ? {
               ...t,
@@ -179,6 +186,13 @@ export default function App() {
     setTaskForm({ open: false, task: null });
   }
 
+  function deleteTasks(ids: string[]) {
+    const idSet = new Set(ids);
+    setState({ ...state, tasks: state.tasks.filter((t) => !idSet.has(t.id)) });
+    setTaskForm({ open: false, task: null });
+    showToast(ids.length > 1 ? `已刪除 ${ids.length} 項任務` : "任務已刪除");
+  }
+
   function handleDeleteTask() {
     const task = taskForm.task;
     if (!task) return;
@@ -187,11 +201,18 @@ export default function App() {
       message: "刪除後無法復原。",
       confirmText: "刪除",
       danger: true,
-      action: () => {
-        setState({ ...state, tasks: state.tasks.filter((t) => t.id !== task.id) });
-        setTaskForm({ open: false, task: null });
-        showToast("任務已刪除");
-      },
+      action: () => deleteTasks([task.id]),
+    });
+  }
+
+  function handleDeleteTasks(ids: string[]) {
+    if (ids.length === 0) return;
+    askConfirm({
+      title: ids.length === 1 ? "刪除這項已完成任務？" : `刪除 ${ids.length} 項已完成任務？`,
+      message: "刪除後無法復原。積分不會扣回。",
+      confirmText: "刪除",
+      danger: true,
+      action: () => deleteTasks(ids),
     });
   }
 
@@ -414,6 +435,7 @@ export default function App() {
               modalOpen={modalOpen}
               onEditTask={(t) => setTaskForm({ open: true, task: t })}
               onToggleTask={handleToggleTask}
+              onDeleteTasks={handleDeleteTasks}
               onReorderTasks={(tasks) => setState({ ...state, tasks })}
             />
           )}
@@ -465,7 +487,7 @@ export default function App() {
       <TaskFormSheet
         open={taskForm.open}
         task={taskForm.task}
-        categories={state.categories}
+        categories={assignableCategories}
         resetKey={taskForm.task?.id ?? `new-${newTaskFormSeq}`}
         defaultCategoryId={newTaskCategoryId}
         onClose={() => setTaskForm({ open: false, task: null })}

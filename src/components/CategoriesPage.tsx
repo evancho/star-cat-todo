@@ -1,5 +1,5 @@
 import { isTaskDone, moveId, reorderSubset } from "../logic";
-import type { AppState, Category } from "../types";
+import { DONE_CATEGORY_ID, type AppState, type Category } from "../types";
 import { useSortable } from "../useSortable";
 import { IconGrip, IconLock, IconPencil, IconPlus, IconTrash } from "./icons";
 
@@ -22,12 +22,11 @@ export default function CategoriesPage({
   onDelete,
   onReorder,
 }: Props) {
+  const sortableIds = state.categories
+    .filter((category) => category.id !== DONE_CATEGORY_ID)
+    .map((category) => category.id);
   const { draggingId, handleProps } = useSortable((fromId, toId) => {
-    const nextIds = moveId(
-      state.categories.map((category) => category.id),
-      fromId,
-      toId,
-    );
+    const nextIds = moveId(sortableIds, fromId, toId);
     onReorder(reorderSubset(state.categories, nextIds));
   });
 
@@ -48,9 +47,14 @@ export default function CategoriesPage({
 
       <ul className="flex flex-col gap-2.5">
         {state.categories.map((c) => {
-          const tasks = state.tasks.filter((t) => t.categoryId === c.id);
-          const doneCount = tasks.filter((t) => isTaskDone(t, today, weekKey)).length;
-          const total = tasks.length;
+          const isDoneCategory = c.id === DONE_CATEGORY_ID;
+          const tasks = isDoneCategory
+            ? state.tasks.filter((t) => isTaskDone(t, today, weekKey))
+            : state.tasks.filter((t) => t.categoryId === c.id);
+          const doneCount = isDoneCategory
+            ? tasks.length
+            : tasks.filter((t) => isTaskDone(t, today, weekKey)).length;
+          const total = isDoneCategory ? state.tasks.length : tasks.length;
           const rate = total === 0 ? 0 : Math.round((doneCount / total) * 100);
           return (
             <li
@@ -61,14 +65,18 @@ export default function CategoriesPage({
               }`}
             >
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label={`拖曳調整「${c.name}」的順序`}
-                  className="flex h-8 w-7 shrink-0 touch-none items-center justify-center rounded-lg text-gray-300"
-                  {...handleProps(c.id)}
-                >
-                  <IconGrip className="h-5 w-5" />
-                </button>
+                {isDoneCategory ? (
+                  <span className="h-8 w-7 shrink-0" />
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={`拖曳調整「${c.name}」的順序`}
+                    className="flex h-8 w-7 shrink-0 touch-none items-center justify-center rounded-lg text-gray-300"
+                    {...handleProps(c.id)}
+                  >
+                    <IconGrip className="h-5 w-5" />
+                  </button>
+                )}
                 <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: c.color }} />
                 <span className="flex-1 truncate text-[15px] font-bold">{c.name}</span>
                 {c.locked && (
@@ -77,14 +85,16 @@ export default function CategoriesPage({
                     鎖定
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => onEdit(c)}
-                  aria-label={`編輯分類「${c.name}」`}
-                  className="rounded-full p-1.5 text-gray-400 hover:text-gray-600"
-                >
-                  <IconPencil className="h-4.5 w-4.5" />
-                </button>
+                {!isDoneCategory && (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(c)}
+                    aria-label={`編輯分類「${c.name}」`}
+                    className="rounded-full p-1.5 text-gray-400 hover:text-gray-600"
+                  >
+                    <IconPencil className="h-4.5 w-4.5" />
+                  </button>
+                )}
                 {!c.locked && (
                   <button
                     type="button"
@@ -103,14 +113,16 @@ export default function CategoriesPage({
                 />
               </div>
               <div className="mt-1.5 text-xs text-gray-500">
-                完成率 {rate}% ・ 未完成 {total - doneCount}
+                {isDoneCategory
+                  ? `已完成 ${doneCount} 項`
+                  : `完成率 ${rate}% ・ 未完成 ${total - doneCount}`}
               </div>
             </li>
           );
         })}
       </ul>
       <p className="text-center text-xs text-gray-400">
-        按住左側把手可拖曳調整分類順序。鎖定的分類不能刪除；刪除自訂分類後，裡面的任務會移到「其他」。
+        按住左側把手可拖曳調整分類順序。完成的任務會移到「已完成」。鎖定的分類不能刪除；刪除自訂分類後，裡面的任務會移到「其他」。
       </p>
     </div>
   );

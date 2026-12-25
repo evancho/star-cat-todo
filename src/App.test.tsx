@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "./App";
-import { defaultState } from "./logic";
+import { defaultState, oneMonthBefore, todayStr } from "./logic";
 import { STORAGE_KEY } from "./types";
 import type { Task } from "./types";
 
@@ -13,8 +13,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 /** 寫一筆測試任務進 localStorage（預設任務清單已清空，煙霧測試需自備資料） */
-function seedWithTask(title: string, points: number): void {
-  const task: Task = {
+function makeSeedTask(title: string, points = 15): Task {
+  return {
     id: crypto.randomUUID(),
     title,
     categoryId: "life",
@@ -30,8 +30,11 @@ function seedWithTask(title: string, points: number): void {
     awardedExp: 0,
     completedAt: null,
   };
+}
+
+function seedWithTask(title: string, points: number): void {
   const s = defaultState();
-  s.tasks = [task];
+  s.tasks = [makeSeedTask(title, points)];
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
 
@@ -53,6 +56,8 @@ describe("App 煙霧測試", () => {
     fireEvent.click(screen.getByRole("button", { name: /完成「買鮮奶」/ }));
     expect(screen.getByText(/完成任務！ \+15/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "太棒了！" }));
+    expect(screen.queryByText("買鮮奶")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "已完成" }));
     expect(screen.getByRole("button", { name: /取消完成「買鮮奶」/ })).toBeInTheDocument();
   });
 
@@ -61,7 +66,9 @@ describe("App 煙霧測試", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /完成「買鮮奶」/ }));
     fireEvent.click(screen.getByRole("button", { name: "太棒了！" }));
+    fireEvent.click(screen.getByRole("tab", { name: "已完成" }));
     fireEvent.click(screen.getByRole("button", { name: /取消完成「買鮮奶」/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "全部" }));
     // 回到未完成態，可再次完成
     expect(screen.getByRole("button", { name: /完成「買鮮奶」/ })).toBeInTheDocument();
   });
@@ -154,6 +161,53 @@ describe("App 煙霧測試", () => {
     fireEvent.click(screen.getByRole("button", { name: "解鎖糰子三花貓，需要 300 積分" }));
     fireEvent.click(screen.getByRole("button", { name: "解鎖" }));
     expect(screen.getByRole("button", { name: "糰子三花貓（使用中的主題）" })).toBeInTheDocument();
+  });
+
+  it("任務頁看得到旅遊、拍照與已完成，新增表單不含已完成", () => {
+    render(<App />);
+    expect(screen.getByRole("tab", { name: "旅遊" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "拍照" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "已完成" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "新增任務" }));
+    const options = [...document.querySelectorAll("#tf-category option")].map((option) => option.textContent);
+    expect(options).toContain("旅遊");
+    expect(options).toContain("拍照");
+    expect(options).not.toContain("已完成");
+  });
+
+  it("完成超過一個月的項目可以一次刪除", () => {
+    const today = todayStr();
+    const cutoff = new Date(`${oneMonthBefore(today)}T12:00:00`);
+    cutoff.setDate(cutoff.getDate() - 1);
+    const s = defaultState();
+    s.tasks = [
+      {
+        ...makeSeedTask("舊任務"),
+        done: true,
+        completedAt: cutoff.toISOString(),
+        awardedPoints: 15,
+      },
+      {
+        ...makeSeedTask("新完成"),
+        done: true,
+        completedAt: new Date().toISOString(),
+        awardedPoints: 15,
+      },
+    ];
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    render(<App />);
+    fireEvent.click(screen.getByRole("tab", { name: "已完成" }));
+    expect(screen.getByText("舊任務")).toBeInTheDocument();
+    expect(screen.getByText("新完成")).toBeInTheDocument();
+    fireEvent.click(document.getElementById("done-older-than-month") as HTMLInputElement);
+    expect(screen.getByText("舊任務")).toBeInTheDocument();
+    expect(screen.queryByText("新完成")).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "選取「舊任務」" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: /刪除已選/ }));
+    fireEvent.click(screen.getByRole("button", { name: "刪除" }));
+    expect(screen.queryByText("舊任務")).not.toBeInTheDocument();
+    fireEvent.click(document.getElementById("done-older-than-month") as HTMLInputElement);
+    expect(screen.getByText("新完成")).toBeInTheDocument();
   });
 
   it("新增分類後，任務頁膠囊列看得到新分類", () => {

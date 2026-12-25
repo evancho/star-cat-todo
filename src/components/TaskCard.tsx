@@ -1,6 +1,6 @@
 import type { PointerEvent } from "react";
 import type { Category, Task } from "../types";
-import { IconCheck, IconGrip } from "./icons";
+import { IconCheck, IconGrip, IconTrash } from "./icons";
 
 interface Props {
   task: Task;
@@ -10,6 +10,9 @@ interface Props {
   dragHandleProps: {
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void;
   };
+  selected?: boolean;
+  onSelect?: () => void;
+  onDelete?: () => void;
   onToggle: () => void;
   onEdit: () => void;
 }
@@ -20,6 +23,9 @@ export default function TaskCard({
   done,
   dragging,
   dragHandleProps,
+  selected = false,
+  onSelect,
+  onDelete,
   onToggle,
   onEdit,
 }: Props) {
@@ -90,6 +96,25 @@ export default function TaskCard({
       <div className="shrink-0 text-sm font-bold" style={{ color: "var(--primary)" }}>
         +{task.points} ★
       </div>
+      {onSelect && (
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onSelect}
+          aria-label={`選取「${task.title}」`}
+          className="h-4 w-4 shrink-0"
+        />
+      )}
+      {onDelete && (
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label={`刪除「${task.title}」`}
+          className="rounded-full p-1.5 text-gray-400 hover:text-red-500"
+        >
+          <IconTrash className="h-4.5 w-4.5" />
+        </button>
+      )}
     </li>
   );
 }
