@@ -10,6 +10,7 @@ export interface TaskFormData {
   note: string;
   dueDate: string | null;
   repeat: Repeat;
+  important: boolean;
 }
 
 interface Props {
@@ -55,6 +56,7 @@ export default function TaskFormSheet({
   const [note, setNote] = useState(task?.note ?? "");
   const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
   const [repeat, setRepeat] = useState<Repeat>(task?.repeat ?? "none");
+  const [important, setImportant] = useState(task?.important ?? false);
   const [appliedKey, setAppliedKey] = useState(resetKey);
 
   // 不重新掛載 dialog：showModal 期間換 key 會留下孤兒分類表單。改在開啟代號變化時重設欄位。
@@ -67,6 +69,7 @@ export default function TaskFormSheet({
     setNote(task?.note ?? "");
     setDueDate(task?.dueDate ?? "");
     setRepeat(task?.repeat ?? "none");
+    setImportant(task?.important ?? false);
   }
 
   function pickPreset(p: { id: Difficulty; points: number }) {
@@ -84,6 +87,7 @@ export default function TaskFormSheet({
       note: note.trim(),
       dueDate: dueDate || null,
       repeat,
+      important,
     });
   }
 
@@ -110,6 +114,17 @@ export default function TaskFormSheet({
           placeholder="想完成的事…"
           autoFocus={!task}
         />
+
+        <label className="mt-4 flex items-center gap-2 text-sm font-medium" htmlFor="tf-important">
+          <input
+            id="tf-important"
+            type="checkbox"
+            checked={important}
+            onChange={(e) => setImportant(e.target.checked)}
+            className="h-4 w-4 accent-red-600"
+          />
+          ‼️重要
+        </label>
 
         <label className={labelCls} htmlFor="tf-category">
           分類

@@ -1,6 +1,7 @@
-import { isTaskDone } from "../logic";
+import { isTaskDone, moveId, reorderSubset } from "../logic";
 import type { AppState, Category } from "../types";
-import { IconLock, IconPencil, IconPlus, IconTrash } from "./icons";
+import { useSortable } from "../useSortable";
+import { IconGrip, IconLock, IconPencil, IconPlus, IconTrash } from "./icons";
 
 interface Props {
   state: AppState;
@@ -9,9 +10,27 @@ interface Props {
   onAdd: () => void;
   onEdit: (c: Category) => void;
   onDelete: (c: Category) => void;
+  onReorder: (categories: Category[]) => void;
 }
 
-export default function CategoriesPage({ state, today, weekKey, onAdd, onEdit, onDelete }: Props) {
+export default function CategoriesPage({
+  state,
+  today,
+  weekKey,
+  onAdd,
+  onEdit,
+  onDelete,
+  onReorder,
+}: Props) {
+  const { draggingId, handleProps } = useSortable((fromId, toId) => {
+    const nextIds = moveId(
+      state.categories.map((category) => category.id),
+      fromId,
+      toId,
+    );
+    onReorder(reorderSubset(state.categories, nextIds));
+  });
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
@@ -34,8 +53,22 @@ export default function CategoriesPage({ state, today, weekKey, onAdd, onEdit, o
           const total = tasks.length;
           const rate = total === 0 ? 0 : Math.round((doneCount / total) * 100);
           return (
-            <li key={c.id} className="rounded-2xl bg-white/90 p-4 shadow-sm">
+            <li
+              key={c.id}
+              data-sort-id={c.id}
+              className={`rounded-2xl bg-white/90 p-4 shadow-sm ${
+                draggingId === c.id ? "opacity-70 ring-2 ring-[var(--primary)]" : ""
+              }`}
+            >
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label={`拖曳調整「${c.name}」的順序`}
+                  className="flex h-8 w-7 shrink-0 touch-none items-center justify-center rounded-lg text-gray-300"
+                  {...handleProps(c.id)}
+                >
+                  <IconGrip className="h-5 w-5" />
+                </button>
                 <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: c.color }} />
                 <span className="flex-1 truncate text-[15px] font-bold">{c.name}</span>
                 {c.locked && (
@@ -77,7 +110,7 @@ export default function CategoriesPage({ state, today, weekKey, onAdd, onEdit, o
         })}
       </ul>
       <p className="text-center text-xs text-gray-400">
-        鎖定的分類不能刪除；刪除自訂分類後，裡面的任務會移到「其他」。
+        按住左側把手可拖曳調整分類順序。鎖定的分類不能刪除；刪除自訂分類後，裡面的任務會移到「其他」。
       </p>
     </div>
   );

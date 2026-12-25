@@ -142,6 +142,14 @@ export function IconUpload({ className }: IconProps) {
   );
 }
 
+export function IconGrip({ className }: IconProps) {
+  return (
+    <svg {...svgProps(className)}>
+      <path d="M9 7h.01M15 7h.01M9 12h.01M15 12h.01M9 17h.01M15 17h.01" />
+    </svg>
+  );
+}
+
 export function IconLock({ className }: IconProps) {
   return (
     <svg {...svgProps(className)}>

@@ -10,7 +10,9 @@ import {
   isTaskDone,
   isoWeekKey,
   levelNeed,
+  moveId,
   newlyEarnedAchievements,
+  reorderSubset,
   streakAfterCompletion,
   validateBackupText,
   yesterdayOf,
@@ -27,6 +29,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     note: "",
     dueDate: null,
     repeat: "none",
+    important: false,
     done: false,
     cycleKey: null,
     awardedPoints: 0,
@@ -209,6 +212,16 @@ describe("備份匯入匯出", () => {
     expect(r.ok).toBe(false);
   });
 
+  it("舊備份沒有重要欄位時，匯入後視為不重要", () => {
+    const s = defaultState();
+    s.tasks = [makeTask({ title: "舊任務" })];
+    const parsed = JSON.parse(buildBackup(s));
+    delete parsed.data.tasks[0].important;
+    const result = validateBackupText(JSON.stringify(parsed));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.state.tasks[0].important).toBe(false);
+  });
+
   it("任務欄位型別錯誤拒絕匯入", () => {
     const bad = defaultState();
     bad.tasks = [makeTask()];
@@ -216,6 +229,23 @@ describe("備份匯入匯出", () => {
     bad.tasks[0].points = "很多";
     const r = validateBackupText(buildBackup(bad));
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("拖曳排序", () => {
+  it("把項目移到另一個位置", () => {
+    expect(moveId(["a", "b", "c"], "c", "a")).toEqual(["c", "a", "b"]);
+    expect(moveId(["a", "b", "c"], "a", "c")).toEqual(["b", "c", "a"]);
+  });
+
+  it("篩選後重排只改看得到的項目位置", () => {
+    const items = [{ id: "life-1" }, { id: "study-1" }, { id: "life-2" }, { id: "study-2" }];
+    expect(reorderSubset(items, ["life-2", "life-1"]).map((item) => item.id)).toEqual([
+      "life-2",
+      "study-1",
+      "life-1",
+      "study-2",
+    ]);
   });
 });
 

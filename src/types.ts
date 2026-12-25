@@ -17,6 +17,8 @@ export interface Task {
   note: string;
   dueDate: string | null;
   repeat: Repeat;
+  /** 重要任務：清單標題加粗並改成紅色 */
+  important: boolean;
   done: boolean;
   /** 完成時所屬循環（每日：yyyy-mm-dd；每週：yyyy-Www；不重複：null） */
   cycleKey: string | null;

@@ -1,22 +1,44 @@
+import type { PointerEvent } from "react";
 import type { Category, Task } from "../types";
-import { IconCheck } from "./icons";
+import { IconCheck, IconGrip } from "./icons";
 
 interface Props {
   task: Task;
   category: Category | undefined;
   done: boolean;
+  dragging: boolean;
+  dragHandleProps: {
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void;
+  };
   onToggle: () => void;
   onEdit: () => void;
 }
 
-export default function TaskCard({ task, category, done, onToggle, onEdit }: Props) {
+export default function TaskCard({
+  task,
+  category,
+  done,
+  dragging,
+  dragHandleProps,
+  onToggle,
+  onEdit,
+}: Props) {
   return (
     <li
-      className={`flex items-center gap-3 rounded-2xl p-3 shadow-sm transition-colors ${
+      data-sort-id={task.id}
+      className={`flex items-center gap-2 rounded-2xl p-3 shadow-sm transition-colors ${
         done ? "bg-white/50" : "bg-white/90"
-      }`}
+      } ${dragging ? "opacity-70 ring-2 ring-[var(--primary)]" : ""}`}
       style={done ? { background: "color-mix(in srgb, var(--primary) 10%, white)" } : undefined}
     >
+      <button
+        type="button"
+        aria-label={`拖曳調整「${task.title}」的順序`}
+        className="flex h-8 w-7 shrink-0 touch-none items-center justify-center rounded-lg text-gray-300"
+        {...dragHandleProps}
+      >
+        <IconGrip className="h-5 w-5" />
+      </button>
       <button
         type="button"
         onClick={onToggle}
@@ -37,7 +59,11 @@ export default function TaskCard({ task, category, done, onToggle, onEdit }: Pro
         className="min-w-0 flex-1 text-left"
         aria-label={`編輯任務「${task.title}」`}
       >
-        <div className={`truncate text-[15px] font-medium ${done ? "line-through opacity-50" : ""}`}>
+        <div
+          className={`truncate text-[15px] ${
+            task.important ? "font-bold text-red-600" : "font-medium"
+          } ${done ? "line-through opacity-50" : ""}`}
+        >
           {task.title}
         </div>
         <div className="mt-1 flex items-center gap-1.5">

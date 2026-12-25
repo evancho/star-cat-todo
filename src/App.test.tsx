@@ -23,6 +23,7 @@ function seedWithTask(title: string, points: number): void {
     note: "",
     dueDate: null,
     repeat: "none",
+    important: false,
     done: false,
     cycleKey: null,
     awardedPoints: 0,
@@ -126,6 +127,33 @@ describe("App 煙霧測試", () => {
     fireEvent.click(screen.getByRole("button", { name: "新增任務" }));
     expect(document.querySelectorAll("#cf-name")).toHaveLength(1);
     expect(document.querySelectorAll("dialog")).toHaveLength(5);
+  });
+
+  it("勾選重要後，任務標題加粗並變成紅色", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "新增任務" }));
+    fireEvent.change(document.getElementById("tf-title") as HTMLInputElement, {
+      target: { value: "交報告" },
+    });
+    fireEvent.click(document.getElementById("tf-important") as HTMLInputElement);
+    fireEvent.click(screen.getByRole("button", { name: "加入任務清單" }));
+    const title = screen.getByText("交報告");
+    expect(title.className).toMatch(/font-bold/);
+    expect(title.className).toMatch(/text-red-600/);
+  });
+
+  it("解鎖貓咪夥伴都是 300 星，而且可以任選一隻", () => {
+    const s = defaultState();
+    s.points = 300;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "獎勵" }));
+    expect(screen.getByText("300 ★ 可任選解鎖一隻")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "解鎖糰子三花貓，需要 300 積分" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "解鎖麻糬布偶貓，需要 300 積分" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "解鎖糰子三花貓，需要 300 積分" }));
+    fireEvent.click(screen.getByRole("button", { name: "解鎖" }));
+    expect(screen.getByRole("button", { name: "糰子三花貓（使用中的主題）" })).toBeInTheDocument();
   });
 
   it("新增分類後，任務頁膠囊列看得到新分類", () => {

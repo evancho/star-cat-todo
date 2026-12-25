@@ -173,6 +173,34 @@ export function defaultState(): AppState {
   };
 }
 
+/* ---------- 排序 ---------- */
+
+/** 把 fromId 移到 toId 目前的位置；找不到就維持原順序 */
+export function moveId(ids: string[], fromId: string, toId: string): string[] {
+  if (fromId === toId) return ids;
+  const from = ids.indexOf(fromId);
+  const to = ids.indexOf(toId);
+  if (from < 0 || to < 0) return ids;
+  const next = [...ids];
+  next.splice(from, 1);
+  next.splice(to, 0, fromId);
+  return next;
+}
+
+/**
+ * 只重排 orderedIds 裡的項目，其他項目留在原位。
+ * 篩選分類後拖曳任務時，用這個保住其他分類的相對順序。
+ */
+export function reorderSubset<T extends { id: string }>(items: T[], orderedIds: string[]): T[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const wanted = new Set(orderedIds);
+  const queue = orderedIds
+    .map((id) => byId.get(id))
+    .filter((item): item is T => item !== undefined);
+  let index = 0;
+  return items.map((item) => (wanted.has(item.id) ? queue[index++] : item));
+}
+
 /* ---------- 備份匯入匯出 ---------- */
 
 export type ValidationResult =
@@ -220,6 +248,7 @@ export function normalizeState(data: unknown): AppState | null {
       note: typeof t.note === "string" ? t.note : "",
       dueDate: typeof t.dueDate === "string" ? t.dueDate : null,
       repeat: (t.repeat as Repeat) ?? "none",
+      important: t.important === true,
       done: t.done,
       cycleKey: typeof t.cycleKey === "string" ? t.cycleKey : null,
       awardedPoints: typeof t.awardedPoints === "number" ? t.awardedPoints : 0,
