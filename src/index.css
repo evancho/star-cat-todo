@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Noto Sans TC",
+    "PingFang TC",
+    "Microsoft JhengHei",
+    sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 原生 <dialog>（Modern Web Guidance：dialog 指南） */
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.35);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}

@@ -1,0 +1,84 @@
+import { isTaskDone } from "../logic";
+import type { AppState, Category } from "../types";
+import { IconLock, IconPencil, IconPlus, IconTrash } from "./icons";
+
+interface Props {
+  state: AppState;
+  today: string;
+  weekKey: string;
+  onAdd: () => void;
+  onEdit: (c: Category) => void;
+  onDelete: (c: Category) => void;
+}
+
+export default function CategoriesPage({ state, today, weekKey, onAdd, onEdit, onDelete }: Props) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-extrabold">分類</h1>
+        <button
+          type="button"
+          onClick={onAdd}
+          className="inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-sm font-bold text-white"
+          style={{ background: "var(--primary)" }}
+        >
+          <IconPlus className="h-4 w-4" />
+          新增分類
+        </button>
+      </div>
+
+      <ul className="flex flex-col gap-2.5">
+        {state.categories.map((c) => {
+          const tasks = state.tasks.filter((t) => t.categoryId === c.id);
+          const doneCount = tasks.filter((t) => isTaskDone(t, today, weekKey)).length;
+          const total = tasks.length;
+          const rate = total === 0 ? 0 : Math.round((doneCount / total) * 100);
+          return (
+            <li key={c.id} className="rounded-2xl bg-white/90 p-4 shadow-sm">
+              <div className="flex items-center gap-2">
+                <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: c.color }} />
+                <span className="flex-1 truncate text-[15px] font-bold">{c.name}</span>
+                {c.locked && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-black/5 px-2 py-0.5 text-[11px] text-gray-400">
+                    <IconLock className="h-3 w-3" />
+                    鎖定
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onEdit(c)}
+                  aria-label={`編輯分類「${c.name}」`}
+                  className="rounded-full p-1.5 text-gray-400 hover:text-gray-600"
+                >
+                  <IconPencil className="h-4.5 w-4.5" />
+                </button>
+                {!c.locked && (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(c)}
+                    aria-label={`刪除分類「${c.name}」`}
+                    className="rounded-full p-1.5 text-gray-400 hover:text-red-500"
+                  >
+                    <IconTrash className="h-4.5 w-4.5" />
+                  </button>
+                )}
+              </div>
+              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-black/5">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{ width: `${rate}%`, background: c.color }}
+                />
+              </div>
+              <div className="mt-1.5 text-xs text-gray-500">
+                完成率 {rate}% ・ 未完成 {total - doneCount}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-center text-xs text-gray-400">
+        鎖定的分類不能刪除；刪除自訂分類後，裡面的任務會移到「其他」。
+      </p>
+    </div>
+  );
+}

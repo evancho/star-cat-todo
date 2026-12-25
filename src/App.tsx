@@ -1,0 +1,482 @@
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  applyGain,
+  applyLoss,
+  buildBackup,
+  cycleKeyForTask,
+  defaultState,
+  expToNext,
+  isTaskDone,
+  isoWeekKey,
+  newlyEarnedAchievements,
+  streakAfterCompletion,
+  todayStr,
+  validateBackupText,
+} from "./logic";
+import { loadState, saveState } from "./store";
+import { themeById, type CatTheme } from "./themes";
+import type { AppState, Category, Reward, Task } from "./types";
+import AchievementsPage from "./components/AchievementsPage";
+import BottomNav, { type Tab } from "./components/BottomNav";
+import CategoriesPage from "./components/CategoriesPage";
+import CelebrationModal, { type CelebrationData } from "./components/CelebrationModal";
+import CategoryFormSheet, { type CategoryFormData } from "./components/CategoryFormSheet";
+import ConfirmDialog from "./components/ConfirmDialog";
+import RewardFormSheet, { type RewardFormData } from "./components/RewardFormSheet";
+import RewardsPage from "./components/RewardsPage";
+import TasksPage from "./components/TasksPage";
+import TaskFormSheet, { type TaskFormData } from "./components/TaskFormSheet";
+
+interface ConfirmState {
+  open: boolean;
+  title: string;
+  message?: string;
+  confirmText?: string;
+  danger?: boolean;
+  action: (() => void) | null;
+}
+
+const CLOSED_CONFIRM: ConfirmState = { open: false, title: "", action: null };
+
+export default function App() {
+  const [state, setState] = useState<AppState>(loadState);
+  const [tab, setTab] = useState<Tab>("tasks");
+  const [filter, setFilter] = useState<string | null>(null);
+  const [celebration, setCelebration] = useState<CelebrationData | null>(null);
+  const [taskForm, setTaskForm] = useState<{ open: boolean; task: Task | null }>({
+    open: false,
+    task: null,
+  });
+  const [categoryForm, setCategoryForm] = useState<{ open: boolean; category: Category | null }>({
+    open: false,
+    category: null,
+  });
+  const [rewardForm, setRewardForm] = useState<{ open: boolean; reward: Reward | null }>({
+    open: false,
+    reward: null,
+  });
+  const [confirmState, setConfirmState] = useState<ConfirmState>(CLOSED_CONFIRM);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    saveState(state);
+  }, [state]);
+
+  const theme = themeById(state.currentCat);
+  const today = todayStr();
+  const weekKey = isoWeekKey();
+
+  function showToast(msg: string) {
+    setToast(msg);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+  }
+
+  function askConfirm(opts: Omit<ConfirmState, "open">) {
+    setConfirmState({ ...opts, open: true });
+  }
+
+  function closeConfirm() {
+    setConfirmState(CLOSED_CONFIRM);
+  }
+
+  /* ---------- 任務 ---------- */
+
+  function handleToggleTask(task: Task) {
+    if (isTaskDone(task, today, weekKey)) {
+      // 取消完成：扣回該次實際獲得的積分與 EXP
+      const loss = applyLoss(state, task.awardedPoints, task.awardedExp);
+      setState({
+        ...state,
+        ...loss,
+        tasks: state.tasks.map((t) =>
+          t.id === task.id
+            ? { ...t, done: false, cycleKey: null, awardedPoints: 0, awardedExp: 0, completedAt: null }
+            : t,
+        ),
+        stats: {
+          totalCompleted: Math.max(0, state.stats.totalCompleted - 1),
+          totalPointsEarned: Math.max(0, state.stats.totalPointsEarned - task.awardedPoints),
+        },
+      });
+      showToast(`已取消完成「${task.title}」，扣回 ${task.awardedPoints} ★`);
+      return;
+    }
+
+    const gain = applyGain(state, task.points, task.points);
+    const streak = streakAfterCompletion(state, today);
+    const next: AppState = {
+      ...state,
+      ...gain,
+      streakCurrent: streak,
+      streakBest: Math.max(state.streakBest, streak),
+      lastDoneDate: today,
+      tasks: state.tasks.map((t) =>
+        t.id === task.id
+          ? {
+              ...t,
+              done: true,
+              cycleKey: cycleKeyForTask(t, today, weekKey),
+              awardedPoints: task.points,
+              awardedExp: task.points,
+              completedAt: new Date().toISOString(),
+            }
+          : t,
+      ),
+      stats: {
+        totalCompleted: state.stats.totalCompleted + 1,
+        totalPointsEarned: state.stats.totalPointsEarned + task.points,
+      },
+    };
+    next.achievements = [...next.achievements, ...newlyEarnedAchievements(next)];
+    setState(next);
+    setCelebration({
+      gained: task.points,
+      level: gain.level,
+      expLeft: expToNext(gain.levelExp, gain.level),
+      leveledUp: gain.leveledUp,
+      title: theme.title,
+      line: theme.line,
+      img: theme.doneImg,
+    });
+  }
+
+  function handleSaveTask(data: TaskFormData) {
+    if (taskForm.task) {
+      const id = taskForm.task.id;
+      setState({
+        ...state,
+        tasks: state.tasks.map((t) =>
+          t.id === id ? { ...t, ...data, awardedPoints: 0, awardedExp: 0 } : t,
+        ),
+      });
+      showToast("任務已更新");
+    } else {
+      const task: Task = {
+        id: crypto.randomUUID(),
+        ...data,
+        done: false,
+        cycleKey: null,
+        awardedPoints: 0,
+        awardedExp: 0,
+        completedAt: null,
+      };
+      setState({ ...state, tasks: [...state.tasks, task] });
+      showToast("已加入任務清單");
+    }
+    setTaskForm({ open: false, task: null });
+  }
+
+  function handleDeleteTask() {
+    const task = taskForm.task;
+    if (!task) return;
+    askConfirm({
+      title: `刪除任務「${task.title}」？`,
+      message: "刪除後無法復原。",
+      confirmText: "刪除",
+      danger: true,
+      action: () => {
+        setState({ ...state, tasks: state.tasks.filter((t) => t.id !== task.id) });
+        setTaskForm({ open: false, task: null });
+        showToast("任務已刪除");
+      },
+    });
+  }
+
+  /* ---------- 分類 ---------- */
+
+  function handleSaveCategory(data: CategoryFormData) {
+    if (categoryForm.category) {
+      const id = categoryForm.category.id;
+      setState({
+        ...state,
+        categories: state.categories.map((c) => (c.id === id ? { ...c, ...data } : c)),
+      });
+    } else {
+      setState({
+        ...state,
+        categories: [
+          ...state.categories,
+          { id: crypto.randomUUID(), ...data, locked: false },
+        ],
+      });
+    }
+    setCategoryForm({ open: false, category: null });
+    showToast("分類已儲存");
+  }
+
+  function handleDeleteCategory(category: Category) {
+    askConfirm({
+      title: `刪除分類「${category.name}」？`,
+      message: "這個分類底下的任務會移到「其他」。",
+      confirmText: "刪除",
+      danger: true,
+      action: () => {
+        setState({
+          ...state,
+          categories: state.categories.filter((c) => c.id !== category.id),
+          tasks: state.tasks.map((t) =>
+            t.categoryId === category.id ? { ...t, categoryId: "other" } : t,
+          ),
+        });
+        if (filter === category.id) setFilter(null);
+        showToast("分類已刪除，任務移到「其他」");
+      },
+    });
+  }
+
+  /* ---------- 貓咪主題 ---------- */
+
+  function handleUnlockOrSwitch(t: CatTheme) {
+    if (state.unlockedCats.includes(t.id)) {
+      setState({ ...state, currentCat: t.id });
+      showToast(`已切換為${t.name}`);
+      return;
+    }
+    if (state.points < t.price) {
+      showToast(`積分不足，還差 ${t.price - state.points} ★`);
+      return;
+    }
+    askConfirm({
+      title: `解鎖${t.name}？`,
+      message: `花費 ${t.price} ★，解鎖後可免費切換主題。`,
+      confirmText: "解鎖",
+      action: () => {
+        setState((s) => {
+          const next: AppState = {
+            ...s,
+            points: s.points - t.price,
+            unlockedCats: [...s.unlockedCats, t.id],
+            currentCat: t.id,
+          };
+          next.achievements = [...next.achievements, ...newlyEarnedAchievements(next)];
+          return next;
+        });
+        showToast(`🎉 解鎖${t.name}！`);
+      },
+    });
+  }
+
+  /* ---------- 獎勵 ---------- */
+
+  function handleRedeem(reward: Reward) {
+    if (state.points < reward.points) {
+      showToast(`積分不足，還差 ${reward.points - state.points} ★`);
+      return;
+    }
+    setState({
+      ...state,
+      points: state.points - reward.points,
+      redemptions: [
+        ...state.redemptions,
+        {
+          id: crypto.randomUUID(),
+          rewardName: reward.name,
+          points: reward.points,
+          at: new Date().toISOString(),
+        },
+      ],
+    });
+    showToast(`已兌換「${reward.name}」，-${reward.points} ★`);
+  }
+
+  function handleSaveReward(data: RewardFormData) {
+    if (rewardForm.reward) {
+      const id = rewardForm.reward.id;
+      setState({
+        ...state,
+        rewards: state.rewards.map((r) => (r.id === id ? { ...r, ...data } : r)),
+      });
+    } else {
+      setState({
+        ...state,
+        rewards: [...state.rewards, { id: crypto.randomUUID(), ...data }],
+      });
+    }
+    setRewardForm({ open: false, reward: null });
+    showToast("獎勵已儲存");
+  }
+
+  function handleDeleteReward(reward: Reward) {
+    askConfirm({
+      title: `刪除獎勵「${reward.name}」？`,
+      confirmText: "刪除",
+      danger: true,
+      action: () => {
+        setState({ ...state, rewards: state.rewards.filter((r) => r.id !== reward.id) });
+        showToast("獎勵已刪除");
+      },
+    });
+  }
+
+  /* ---------- 資料管理 ---------- */
+
+  function handleExport() {
+    const blob = new Blob([buildBackup(state)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `star-cat-todo-backup-${today}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("備份已匯出");
+  }
+
+  function handleImportText(text: string) {
+    const result = validateBackupText(text);
+    if (!result.ok) {
+      showToast(`匯入失敗：${result.error}`);
+      return;
+    }
+    const imported = result.state;
+    askConfirm({
+      title: "匯入備份？",
+      message: "匯入會覆蓋目前所有資料，確定要繼續嗎？",
+      confirmText: "匯入並覆蓋",
+      danger: true,
+      action: () => {
+        setState(imported);
+        setFilter(null);
+        showToast("備份已匯入");
+      },
+    });
+  }
+
+  function handleReset() {
+    askConfirm({
+      title: "重設所有資料？",
+      message: "任務、積分、貓咪與紀錄都會回到初始狀態。",
+      confirmText: "繼續",
+      danger: true,
+      action: () => {
+        // 第二次確認
+        askConfirm({
+          title: "確定要重設？",
+          message: "此操作無法復原，建議先匯出備份。",
+          confirmText: "重設",
+          danger: true,
+          action: () => {
+            setState(defaultState());
+            setFilter(null);
+            setTab("tasks");
+            showToast("資料已重設");
+          },
+        });
+      },
+    });
+  }
+
+  /* ---------- 渲染 ---------- */
+
+  return (
+    <div
+      style={{ "--bg": theme.bg, "--primary": theme.primary, "--text": theme.text } as CSSProperties}
+      className="min-h-dvh bg-[var(--bg)] text-[var(--text)] transition-colors"
+    >
+      <div className="mx-auto min-h-dvh w-full max-w-[430px]">
+        <main
+          className="px-4 pb-28"
+          style={{ paddingTop: "max(1.25rem, env(safe-area-inset-top))" }}
+        >
+          <h1 className="sr-only">星光待辦</h1>
+          {tab === "tasks" && (
+            <TasksPage
+              state={state}
+              theme={theme}
+              today={today}
+              weekKey={weekKey}
+              filter={filter}
+              onFilter={setFilter}
+              onAddCategory={() => setCategoryForm({ open: true, category: null })}
+              onAddTask={() => setTaskForm({ open: true, task: null })}
+              onEditTask={(t) => setTaskForm({ open: true, task: t })}
+              onToggleTask={handleToggleTask}
+            />
+          )}
+          {tab === "categories" && (
+            <CategoriesPage
+              state={state}
+              today={today}
+              weekKey={weekKey}
+              onAdd={() => setCategoryForm({ open: true, category: null })}
+              onEdit={(c) => setCategoryForm({ open: true, category: c })}
+              onDelete={handleDeleteCategory}
+            />
+          )}
+          {tab === "rewards" && (
+            <RewardsPage
+              state={state}
+              theme={theme}
+              onUnlockOrSwitch={handleUnlockOrSwitch}
+              onRedeem={handleRedeem}
+              onAddReward={() => setRewardForm({ open: true, reward: null })}
+              onEditReward={(r) => setRewardForm({ open: true, reward: r })}
+              onDeleteReward={handleDeleteReward}
+            />
+          )}
+          {tab === "me" && (
+            <AchievementsPage
+              state={state}
+              onSwitchCat={(id) => {
+                setState({ ...state, currentCat: id });
+                showToast(`已切換為${themeById(id).name}`);
+              }}
+              onExport={handleExport}
+              onImportText={handleImportText}
+              onReset={handleReset}
+            />
+          )}
+        </main>
+        <BottomNav tab={tab} onChange={setTab} />
+      </div>
+
+      <CelebrationModal data={celebration} onClose={() => setCelebration(null)} />
+      <TaskFormSheet
+        key={taskForm.task?.id ?? "new"}
+        open={taskForm.open}
+        task={taskForm.task}
+        categories={state.categories}
+        onClose={() => setTaskForm({ open: false, task: null })}
+        onSave={handleSaveTask}
+        onDelete={taskForm.task ? handleDeleteTask : undefined}
+      />
+      <CategoryFormSheet
+        key={categoryForm.category?.id ?? "new"}
+        open={categoryForm.open}
+        category={categoryForm.category}
+        onClose={() => setCategoryForm({ open: false, category: null })}
+        onSave={handleSaveCategory}
+      />
+      <RewardFormSheet
+        key={rewardForm.reward?.id ?? "new"}
+        open={rewardForm.open}
+        reward={rewardForm.reward}
+        onClose={() => setRewardForm({ open: false, reward: null })}
+        onSave={handleSaveReward}
+      />
+      <ConfirmDialog
+        open={confirmState.open}
+        title={confirmState.title}
+        message={confirmState.message}
+        confirmText={confirmState.confirmText}
+        danger={confirmState.danger}
+        onCancel={closeConfirm}
+        onConfirm={() => {
+          const action = confirmState.action;
+          closeConfirm();
+          action?.();
+        }}
+      />
+
+      {toast && (
+        <div
+          role="status"
+          className="fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

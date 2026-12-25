@@ -1,0 +1,377 @@
+import type {
+  AppState,
+  Category,
+  Difficulty,
+  Redemption,
+  Repeat,
+  Reward,
+  Task,
+} from "./types";
+import { BACKUP_APP_ID, BACKUP_VERSION } from "./types";
+
+/* ---------- 日期 ---------- */
+
+export function todayStr(d: Date = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function yesterdayOf(today: string): string {
+  const d = new Date(`${today}T12:00:00`);
+  d.setDate(d.getDate() - 1);
+  return todayStr(d);
+}
+
+/** ISO 8601 週 Key（週一為一週開始），例：2026-W52 */
+export function isoWeekKey(d: Date = new Date()): string {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dayNum = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(
+    ((t.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
+  );
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+/* ---------- 等級與 EXP ---------- */
+
+/** 離開 Lv.N 需要 N × 100 EXP */
+export function levelNeed(level: number): number {
+  return level * 100;
+}
+
+export function expToNext(levelExp: number, level: number): number {
+  return Math.max(0, levelNeed(level) - levelExp);
+}
+
+export interface LevelDelta {
+  points: number;
+  level: number;
+  levelExp: number;
+  leveledUp: boolean;
+}
+
+type LevelFields = Pick<AppState, "points" | "level" | "levelExp">;
+
+export function applyGain(
+  state: LevelFields,
+  points: number,
+  exp: number,
+): LevelDelta {
+  let { level, levelExp } = state;
+  levelExp += exp;
+  let leveledUp = false;
+  while (levelExp >= levelNeed(level)) {
+    levelExp -= levelNeed(level);
+    level += 1;
+    leveledUp = true;
+  }
+  return { points: state.points + points, level, levelExp, leveledUp };
+}
+
+export function applyLoss(
+  state: LevelFields,
+  points: number,
+  exp: number,
+): LevelDelta {
+  let { level, levelExp } = state;
+  levelExp -= exp;
+  while (levelExp < 0 && level > 1) {
+    level -= 1;
+    levelExp += levelNeed(level);
+  }
+  if (levelExp < 0) levelExp = 0;
+  return {
+    points: Math.max(0, state.points - points),
+    level,
+    levelExp,
+    leveledUp: false,
+  };
+}
+
+/* ---------- 任務循環 ---------- */
+
+export function cycleKeyForTask(
+  task: Pick<Task, "repeat">,
+  today: string,
+  weekKey: string,
+): string | null {
+  if (task.repeat === "daily") return today;
+  if (task.repeat === "weekly") return weekKey;
+  return null;
+}
+
+/** 目前循環下任務是否為「已完成」（重複任務跨循環自動回到未完成） */
+export function isTaskDone(task: Task, today: string, weekKey: string): boolean {
+  if (!task.done) return false;
+  if (task.repeat === "none") return true;
+  return task.cycleKey === cycleKeyForTask(task, today, weekKey);
+}
+
+/* ---------- 連續天數 ---------- */
+
+/** 顯示用的連續天數：中斷（最後完成日不是今天或昨天）時歸零 */
+export function effectiveStreak(
+  state: Pick<AppState, "streakCurrent" | "lastDoneDate">,
+  today: string,
+): number {
+  if (!state.lastDoneDate) return 0;
+  if (
+    state.lastDoneDate === today ||
+    state.lastDoneDate === yesterdayOf(today)
+  ) {
+    return state.streakCurrent;
+  }
+  return 0;
+}
+
+/** 今天完成任務後的連續天數（同天多次完成只算一次） */
+export function streakAfterCompletion(
+  state: Pick<AppState, "streakCurrent" | "lastDoneDate">,
+  today: string,
+): number {
+  if (state.lastDoneDate === today) return Math.max(1, state.streakCurrent);
+  if (state.lastDoneDate === yesterdayOf(today)) return state.streakCurrent + 1;
+  return 1;
+}
+
+/* ---------- 預設資料 ---------- */
+
+const DEFAULT_CATEGORIES: Category[] = [
+  { id: "life", name: "生活", color: "#F79B5C", locked: true },
+  { id: "study", name: "學習", color: "#8FA8E8", locked: true },
+  { id: "shopping", name: "採買", color: "#78C29B", locked: true },
+  { id: "sports", name: "運動", color: "#F49AB8", locked: true },
+  { id: "other", name: "其他", color: "#B8A9D9", locked: true },
+];
+
+function defaultTask(title: string, categoryId: string, points: number): Task {
+  return {
+    id: crypto.randomUUID(),
+    title,
+    categoryId,
+    points,
+    difficulty: "custom",
+    note: "",
+    dueDate: null,
+    repeat: "none",
+    done: false,
+    cycleKey: null,
+    awardedPoints: 0,
+    awardedExp: 0,
+    completedAt: null,
+  };
+}
+
+export function defaultState(): AppState {
+  return {
+    version: 1,
+    points: 0,
+    level: 1,
+    levelExp: 0,
+    streakCurrent: 0,
+    streakBest: 0,
+    lastDoneDate: null,
+    unlockedCats: ["starlight"],
+    currentCat: "starlight",
+    categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+    tasks: [
+      defaultTask("整理桌上發票", "life", 20),
+      defaultTask("讀日文 30 分鐘", "study", 40),
+      defaultTask("運動 30 分鐘", "sports", 50),
+      defaultTask("買鮮奶", "shopping", 15),
+    ],
+    rewards: [
+      { id: crypto.randomUUID(), name: "喝一杯手搖飲", points: 150 },
+      { id: crypto.randomUUID(), name: "週末吃甜點", points: 300 },
+      { id: crypto.randomUUID(), name: "追劇放空 2 小時", points: 200 },
+      { id: crypto.randomUUID(), name: "買個小禮物", points: 800 },
+    ],
+    redemptions: [],
+    achievements: [],
+    stats: { totalCompleted: 0, totalPointsEarned: 0 },
+  };
+}
+
+/* ---------- 備份匯入匯出 ---------- */
+
+export type ValidationResult =
+  | { ok: true; state: AppState }
+  | { ok: false; error: string };
+
+const DIFFICULTIES: Difficulty[] = ["easy", "normal", "hard", "custom"];
+const REPEATS: Repeat[] = ["none", "daily", "weekly"];
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** 嚴格校驗並補齊選填欄位；失敗回 null */
+export function normalizeState(data: unknown): AppState | null {
+  if (!isObj(data)) return null;
+  if (data.version !== 1) return null;
+  if (typeof data.points !== "number" || !Number.isFinite(data.points) || data.points < 0) return null;
+  if (typeof data.level !== "number" || !Number.isInteger(data.level) || data.level < 1) return null;
+  if (typeof data.levelExp !== "number" || !Number.isFinite(data.levelExp) || data.levelExp < 0) return null;
+
+  if (!Array.isArray(data.categories) || data.categories.length === 0) return null;
+  const categories: Category[] = [];
+  for (const c of data.categories) {
+    if (!isObj(c) || typeof c.id !== "string" || typeof c.name !== "string" || typeof c.color !== "string") return null;
+    categories.push({ id: c.id, name: c.name, color: c.color, locked: c.locked === true });
+  }
+
+  if (!Array.isArray(data.tasks)) return null;
+  const tasks: Task[] = [];
+  for (const t of data.tasks) {
+    if (!isObj(t)) return null;
+    if (typeof t.id !== "string" || typeof t.title !== "string") return null;
+    if (typeof t.categoryId !== "string" || typeof t.points !== "number") return null;
+    if (typeof t.done !== "boolean") return null;
+    if (t.repeat !== undefined && !REPEATS.includes(t.repeat as Repeat)) return null;
+    tasks.push({
+      id: t.id,
+      title: t.title,
+      categoryId: t.categoryId,
+      points: t.points,
+      difficulty: DIFFICULTIES.includes(t.difficulty as Difficulty)
+        ? (t.difficulty as Difficulty)
+        : "custom",
+      note: typeof t.note === "string" ? t.note : "",
+      dueDate: typeof t.dueDate === "string" ? t.dueDate : null,
+      repeat: (t.repeat as Repeat) ?? "none",
+      done: t.done,
+      cycleKey: typeof t.cycleKey === "string" ? t.cycleKey : null,
+      awardedPoints: typeof t.awardedPoints === "number" ? t.awardedPoints : 0,
+      awardedExp: typeof t.awardedExp === "number" ? t.awardedExp : 0,
+      completedAt: typeof t.completedAt === "string" ? t.completedAt : null,
+    });
+  }
+
+  if (!Array.isArray(data.rewards)) return null;
+  const rewards: Reward[] = [];
+  for (const r of data.rewards) {
+    if (!isObj(r) || typeof r.id !== "string" || typeof r.name !== "string" || typeof r.points !== "number") return null;
+    rewards.push({ id: r.id, name: r.name, points: r.points });
+  }
+
+  const redemptions: Redemption[] = Array.isArray(data.redemptions)
+    ? data.redemptions.filter(isObj).map((r) => ({
+        id: typeof r.id === "string" ? r.id : crypto.randomUUID(),
+        rewardName: typeof r.rewardName === "string" ? r.rewardName : "",
+        points: typeof r.points === "number" ? r.points : 0,
+        at: typeof r.at === "string" ? r.at : new Date().toISOString(),
+      }))
+    : [];
+
+  const unlockedCats = Array.isArray(data.unlockedCats)
+    ? data.unlockedCats.filter((c): c is string => typeof c === "string")
+    : [];
+  if (!unlockedCats.includes("starlight")) unlockedCats.unshift("starlight");
+  const currentCat =
+    typeof data.currentCat === "string" && unlockedCats.includes(data.currentCat)
+      ? data.currentCat
+      : "starlight";
+
+  const achievements = Array.isArray(data.achievements)
+    ? data.achievements.filter((a): a is string => typeof a === "string")
+    : [];
+
+  const stats = isObj(data.stats)
+    ? {
+        totalCompleted:
+          typeof data.stats.totalCompleted === "number" ? data.stats.totalCompleted : 0,
+        totalPointsEarned:
+          typeof data.stats.totalPointsEarned === "number" ? data.stats.totalPointsEarned : 0,
+      }
+    : { totalCompleted: 0, totalPointsEarned: 0 };
+
+  const streakCurrent = typeof data.streakCurrent === "number" ? data.streakCurrent : 0;
+
+  return {
+    version: 1,
+    points: data.points,
+    level: data.level,
+    levelExp: data.levelExp,
+    streakCurrent,
+    streakBest: typeof data.streakBest === "number" ? data.streakBest : streakCurrent,
+    lastDoneDate: typeof data.lastDoneDate === "string" ? data.lastDoneDate : null,
+    unlockedCats,
+    currentCat,
+    categories,
+    tasks,
+    rewards,
+    redemptions,
+    achievements,
+    stats,
+  };
+}
+
+export function validateBackupText(text: string): ValidationResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "不是有效的 JSON 檔案" };
+  }
+  if (!isObj(parsed)) return { ok: false, error: "備份格式不正確" };
+  if (parsed.app !== BACKUP_APP_ID) return { ok: false, error: "這不是星光待辦的備份檔" };
+  if (parsed.version !== BACKUP_VERSION) {
+    return { ok: false, error: `不支援的備份版本（v${String(parsed.version)}）` };
+  }
+  const state = normalizeState(parsed.data);
+  if (!state) return { ok: false, error: "備份內容缺少必要欄位或格式錯誤" };
+  return { ok: true, state };
+}
+
+export function buildBackup(state: AppState): string {
+  return JSON.stringify(
+    {
+      app: BACKUP_APP_ID,
+      version: BACKUP_VERSION,
+      exportedAt: new Date().toISOString(),
+      data: state,
+    },
+    null,
+    2,
+  );
+}
+
+/* ---------- 成就 ---------- */
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  desc: string;
+}
+
+export const ACHIEVEMENT_DEFS: AchievementDef[] = [
+  { id: "first_task", name: "初次完成", desc: "第一次完成任務" },
+  { id: "streak_3", name: "連續 3 天", desc: "連續 3 天完成任務" },
+  { id: "streak_7", name: "連續 7 天", desc: "連續 7 天完成任務" },
+  { id: "streak_30", name: "連續 30 天", desc: "連續 30 天完成任務" },
+  { id: "new_cat", name: "新夥伴", desc: "解鎖新貓咪" },
+  { id: "tasks_10", name: "小有所成", desc: "完成 10 項任務" },
+  { id: "tasks_50", name: "任務達人", desc: "完成 50 項任務" },
+];
+
+/** 回傳 newly earned（尚未在 achievements 裡）的成就 id */
+export function newlyEarnedAchievements(state: AppState): string[] {
+  const earned: string[] = [];
+  const conds: Array<[string, boolean]> = [
+    ["first_task", state.stats.totalCompleted >= 1],
+    ["streak_3", state.streakBest >= 3],
+    ["streak_7", state.streakBest >= 7],
+    ["streak_30", state.streakBest >= 30],
+    ["new_cat", state.unlockedCats.length > 1],
+    ["tasks_10", state.stats.totalCompleted >= 10],
+    ["tasks_50", state.stats.totalCompleted >= 50],
+  ];
+  for (const [id, ok] of conds) {
+    if (ok && !state.achievements.includes(id)) earned.push(id);
+  }
+  return earned;
+}
