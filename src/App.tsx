@@ -251,7 +251,7 @@ export default function App() {
     }
     askConfirm({
       title: `解鎖${t.name}？`,
-      message: `花費 ${t.price} ★，解鎖後可免費切換主題。`,
+      message: `花費 300 ★，任選解鎖這一隻。解鎖後可免費切換主題。`,
       confirmText: "解鎖",
       action: () => {
         setState((s) => {
@@ -414,6 +414,7 @@ export default function App() {
               modalOpen={modalOpen}
               onEditTask={(t) => setTaskForm({ open: true, task: t })}
               onToggleTask={handleToggleTask}
+              onReorderTasks={(tasks) => setState({ ...state, tasks })}
             />
           )}
           {tab === "categories" && (
@@ -427,6 +428,7 @@ export default function App() {
               }}
               onEdit={(c) => setCategoryForm({ open: true, category: c })}
               onDelete={handleDeleteCategory}
+              onReorder={(categories) => setState({ ...state, categories })}
             />
           )}
           {tab === "rewards" && (

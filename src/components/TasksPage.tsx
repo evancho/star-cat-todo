@@ -1,6 +1,7 @@
-import { isTaskDone } from "../logic";
+import { isTaskDone, moveId, reorderSubset } from "../logic";
 import type { CatTheme } from "../themes";
 import type { AppState, Task } from "../types";
+import { useSortable } from "../useSortable";
 import CategoryPills from "./CategoryPills";
 import StatusCard from "./StatusCard";
 import TaskCard from "./TaskCard";
@@ -17,6 +18,7 @@ interface Props {
   onAddTask: () => void;
   onEditTask: (t: Task) => void;
   onToggleTask: (t: Task) => void;
+  onReorderTasks: (tasks: Task[]) => void;
   modalOpen: boolean;
 }
 
@@ -31,9 +33,18 @@ export default function TasksPage({
   onAddTask,
   onEditTask,
   onToggleTask,
+  onReorderTasks,
   modalOpen,
 }: Props) {
   const visible = filter ? state.tasks.filter((t) => t.categoryId === filter) : state.tasks;
+  const { draggingId, handleProps } = useSortable((fromId, toId) => {
+    const nextIds = moveId(
+      visible.map((task) => task.id),
+      fromId,
+      toId,
+    );
+    onReorderTasks(reorderSubset(state.tasks, nextIds));
+  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -56,6 +67,8 @@ export default function TasksPage({
               task={t}
               category={state.categories.find((c) => c.id === t.categoryId)}
               done={isTaskDone(t, today, weekKey)}
+              dragging={draggingId === t.id}
+              dragHandleProps={handleProps(t.id)}
               onToggle={() => onToggleTask(t)}
               onEdit={() => onEditTask(t)}
             />

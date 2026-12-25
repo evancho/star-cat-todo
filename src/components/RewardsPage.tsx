@@ -64,9 +64,10 @@ export default function RewardsPage({
 
       {/* 解鎖貓咪夥伴 */}
       <section aria-labelledby="unlock-heading">
-        <h2 id="unlock-heading" className="mb-2 text-base font-bold">
+        <h2 id="unlock-heading" className="text-base font-bold">
           解鎖貓咪夥伴
         </h2>
+        <p className="mb-2 mt-1 text-xs text-gray-500">300 ★ 可任選解鎖一隻</p>
         <div className="grid grid-cols-2 gap-2.5">
           {unlockable.map((t) => {
             const unlocked = state.unlockedCats.includes(t.id);
