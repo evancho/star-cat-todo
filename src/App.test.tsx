@@ -38,7 +38,12 @@ describe("App 煙霧測試", () => {
   it("預設載入：任務清單是空的、顯示底部導航", () => {
     render(<App />);
     expect(screen.getByText(/這裡還沒有任務/)).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "主選單" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "主選單" });
+    expect(nav).toBeInTheDocument();
+    // 內容再短，分頁列也要留在畫面底部，不能跟著內容浮在中間
+    expect(nav.className).not.toMatch(/\bsticky\b/);
+    expect(nav.parentElement?.className).toMatch(/\bh-dvh\b/);
+    expect(nav.parentElement?.className).toMatch(/\bflex-col\b/);
   });
 
   it("完成任務：積分增加、出現慶祝卡、任務變完成態", () => {
