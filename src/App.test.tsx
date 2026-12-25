@@ -80,6 +80,22 @@ describe("App 煙霧測試", () => {
     expect(redeem).toBeDisabled();
   });
 
+  it("再次按新增任務時，表單標題是空白", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "新增任務" }));
+    const titleInput = document.getElementById("tf-title") as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "買鮮奶" } });
+    fireEvent.change(document.getElementById("tf-note") as HTMLTextAreaElement, {
+      target: { value: "記得帶袋子" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "加入任務清單" }));
+    expect(screen.getByText("買鮮奶")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "新增任務" }));
+    expect(document.getElementById("tf-title")).toHaveValue("");
+    expect(document.getElementById("tf-note")).toHaveValue("");
+  });
+
   it("新增分類後，任務頁膠囊列看得到新分類", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "新增分類" }));
