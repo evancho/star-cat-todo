@@ -24,7 +24,7 @@ export default function BottomNav({ tab, onChange }: Props) {
   return (
     <nav
       aria-label="主選單"
-      className="shrink-0 border-t border-black/5 bg-white/92 backdrop-blur"
+      className="fixed bottom-0 left-1/2 z-20 w-full max-w-[430px] -translate-x-1/2 border-t border-black/5 bg-white/92 backdrop-blur"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <div className="flex">

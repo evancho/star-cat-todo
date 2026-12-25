@@ -42,8 +42,8 @@ describe("App 煙霧測試", () => {
     expect(nav).toBeInTheDocument();
     // 內容再短，分頁列也要留在畫面底部，不能跟著內容浮在中間
     expect(nav.className).not.toMatch(/\bsticky\b/);
-    expect(nav.parentElement?.className).toMatch(/\bh-dvh\b/);
-    expect(nav.parentElement?.className).toMatch(/\bflex-col\b/);
+    expect(nav.className).toMatch(/\bfixed\b/);
+    expect(nav.parentElement?.className).toMatch(/\bapp-shell\b/);
   });
 
   it("完成任務：積分增加、出現慶祝卡、任務變完成態", () => {
@@ -94,6 +94,38 @@ describe("App 煙霧測試", () => {
     fireEvent.click(screen.getByRole("button", { name: "新增任務" }));
     expect(document.getElementById("tf-title")).toHaveValue("");
     expect(document.getElementById("tf-note")).toHaveValue("");
+  });
+
+  it("再次打開新增分類或新增獎勵時，表單是空白", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "新增分類" }));
+    fireEvent.change(document.getElementById("cf-name") as HTMLInputElement, {
+      target: { value: "工作" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    fireEvent.click(screen.getByRole("button", { name: "新增分類" }));
+    expect(document.getElementById("cf-name")).toHaveValue("");
+
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    fireEvent.click(screen.getByRole("button", { name: "獎勵" }));
+    fireEvent.click(screen.getByRole("button", { name: "自訂我的獎勵" }));
+    fireEvent.change(document.getElementById("rf-name") as HTMLInputElement, {
+      target: { value: "看電影" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    fireEvent.click(screen.getByRole("button", { name: "自訂我的獎勵" }));
+    expect(document.getElementById("rf-name")).toHaveValue("");
+  });
+
+  it("篩選分類後新增任務，預設就是該分類，且不會多出分類表單", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("tab", { name: "學習" }));
+    fireEvent.click(screen.getByRole("button", { name: "新增任務" }));
+    expect(document.getElementById("tf-category")).toHaveValue("study");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    fireEvent.click(screen.getByRole("button", { name: "新增任務" }));
+    expect(document.querySelectorAll("#cf-name")).toHaveLength(1);
+    expect(document.querySelectorAll("dialog")).toHaveLength(5);
   });
 
   it("新增分類後，任務頁膠囊列看得到新分類", () => {
