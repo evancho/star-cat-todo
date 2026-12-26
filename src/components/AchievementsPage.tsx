@@ -31,7 +31,7 @@ export default function AchievementsPage({ state, onSwitchCat, onExport, onImpor
         <h2 id="cats-heading" className="mb-2 text-base font-bold">
           我的貓咪夥伴
         </h2>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           {THEMES.map((t) => {
             const unlocked = state.unlockedCats.includes(t.id);
             const current = state.currentCat === t.id;
