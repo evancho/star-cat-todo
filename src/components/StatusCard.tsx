@@ -46,12 +46,12 @@ export default function StatusCard({ state, theme, today }: Props) {
       <div className="mt-1 text-xs opacity-60">
         EXP {state.levelExp}/{need}
       </div>
-      <div className="mt-2 flex gap-2">
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-700">
+      <div className="mt-2 flex flex-wrap gap-2">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-700">
           <IconStar className="h-3.5 w-3.5" />
           {state.points.toLocaleString()}
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-1 text-xs font-bold text-orange-700">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-orange-100 px-2.5 py-1 text-xs font-bold text-orange-700">
           <IconFlame className="h-3.5 w-3.5" />
           {streak} 天
         </span>
@@ -66,10 +66,15 @@ export default function StatusCard({ state, theme, today }: Props) {
     >
       {theme.titleVertical && (
         <div
-          className="shrink-0 rounded-2xl px-1.5 py-2 text-sm font-bold tracking-widest text-white"
-          style={{ writingMode: "vertical-rl", background: "var(--primary)" }}
+          className="flex h-24 w-8 shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl text-sm font-bold leading-none text-white"
+          style={{ background: "var(--primary)" }}
+          aria-label={theme.title}
         >
-          {theme.title}
+          {Array.from(theme.title).map((char, index) => (
+            <span key={`${char}-${index}`} aria-hidden="true">
+              {char}
+            </span>
+          ))}
         </div>
       )}
       {theme.statusSide === "left" && cat}
